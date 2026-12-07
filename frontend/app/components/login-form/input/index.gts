@@ -33,7 +33,7 @@ export default class LoginFormInputComponent extends Component<LoginFormInputSig
     const { value } = this;
     const sumValue = (value || '').trim().length;
 
-    if (sumValue >= this.maxlength - 1) {
+    if (sumValue >= this.maxlength) {
       return `${this.intl.t('registration_form.warning_input_restriction')} - ${
         this.maxlength
       }`;
@@ -63,7 +63,7 @@ export default class LoginFormInputComponent extends Component<LoginFormInputSig
       normalizedValue = safeValue.trim();
     }
     if (model) {
-      model[name] = normalizedValue.slice(0, this.maxlength - 1);
+      model[name] = normalizedValue.slice(0, this.maxlength);
     }
   }
 
