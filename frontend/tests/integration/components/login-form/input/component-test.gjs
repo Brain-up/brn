@@ -6,8 +6,7 @@ import { tracked } from '@glimmer/tracking';
 import LoginFormInput from 'brn/components/login-form/input';
 
 function getNumSymbols(num) {
-  num = num - 1;
-  return new Array(num).fill('A').join('');
+  return 'A'.repeat(num);
 }
 
 module('Integration | Component | login-form/input', function (hooks) {
@@ -93,26 +92,6 @@ module('Integration | Component | login-form/input', function (hooks) {
     assert.equal(this.model.foo, getNumSymbols(50));
   });
 
-  test('if the field is filled and the length of the field > 50 show warning', async function (assert) {
-    class Model {
-      @tracked
-      foo = '';
-    }
-    this.set('model', new Model());
-    this.set('name', 'foo');
-    const self = this;
-
-
-
-
-    await render(
-        <template>{{!-- @ts-nocheck --}}<LoginFormInput @model={{self.model}} @name={{self.name}} @type="text" @label="Foo" /></template>
-    );
-
-    await typeIn('input', getNumSymbols(51));
-    assert.dom('[data-test-warning-message]').exists();
-  });
-
   test('if the field is filled and the length of the field = 50 show warning', async function (assert) {
     class Model {
       @tracked
@@ -149,6 +128,7 @@ module('Integration | Component | login-form/input', function (hooks) {
         <template>{{!-- @ts-nocheck --}}<LoginFormInput @model={{self.model}} @name={{self.name}} @type="text" @label="Foo" /></template>
     );
 
+    await typeIn('input', getNumSymbols(49));
     assert.dom('[data-test-warning-message]').doesNotExist();
   });
 
