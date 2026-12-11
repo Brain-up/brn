@@ -40,6 +40,21 @@ import StudyingTimerService from './studying-timer';
 import type { Exercise } from 'brn/schemas/exercise';
 
 type ISourceCollection = (ISource | IToneSource | null)[];
+
+// How a pitch-preserving clip finished. 'stopped' is our own stop/cancel;
+// 'interrupted' is an outside pause (headphones unplugged, a phone call);
+// 'blocked' / 'failed' mean it never played and the caller should fall back.
+export type PitchPlaybackResult =
+  | 'ended'
+  | 'stopped'
+  | 'interrupted'
+  | 'blocked'
+  | 'failed';
+
+// 1 ms of 8 kHz mono silence, used to unlock the <audio> element.
+const SILENT_WAV =
+  'data:audio/wav;base64,UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YRAAAAAAAAAAAAAAAAAAAAAAAAAA';
+
 export interface IToneSource {
   source: {
     instance: PolySynth<Synth<SynthOptions>>;
@@ -69,6 +84,8 @@ export default class AudioService extends Service {
 
   willDestroy(): void {
     super.willDestroy();
+    this.stopPitchAudio();
+    this.pitchAudio = null;
     if (this.context && this.context.state !== 'closed') {
       this.context.close();
     }
@@ -83,9 +100,15 @@ export default class AudioService extends Service {
   totalDuration = 0;
   noiseNode!: ISource | null;
   sources!: ISourceCollection;
-  // The <audio> element currently playing a pitch-preserved (rate != 1) clip,
-  // tracked so it can be stopped when playback is cancelled.
-  activePitchAudio: HTMLAudioElement | null = null;
+  // One <audio> element for pitch-preserving playback, reused for every clip.
+  // WebKit lets an element play outside a user gesture only after it was
+  // played inside one, so unlockPitchAudio() primes it from the Start click.
+  pitchAudio: HTMLAudioElement | null = null;
+  pitchPlayback: { finish: (result: PitchPlaybackResult) => void } | null =
+    null;
+  // Set when the browser refused to play; later clips go straight to the
+  // Web Audio fallback until the next unlock instead of retrying each word.
+  pitchAudioBlocked = false;
   noiseTaskInstance!: TaskInstance<void>;
   @tracked isPlaying = false;
   @tracked isProcessing = false;
@@ -232,17 +255,18 @@ export default class AudioService extends Service {
     }
   }
 
+  // Resolves false only when playback was interrupted from outside (e.g. a
+  // system pause); our own stop/cancel still counts as finished.
   @action
-  async playAudio() {
+  async playAudio(): Promise<boolean> {
     this.studyingTimer.resetIdle();
     try {
-      if (!isTesting()) {
-        await this.playTask.perform();
-      } else {
-        await this.fakePlayTask.perform();
-      }
+      const completed = !isTesting()
+        ? await this.playTask.perform()
+        : await this.fakePlayTask.perform();
+      return completed !== false;
     } catch (_e) {
-      // EOL
+      return true;
     }
   }
 
@@ -464,90 +488,145 @@ export default class AudioService extends Service {
     return blob;
   }
 
-  // Stop the given pitch-preserved <audio> element. Shared by playBufferAtRate
-  // and playTask's cancellation cleanup so the teardown stays in one place.
-  stopPitchAudioElement(el: HTMLAudioElement) {
-    try {
-      el.pause();
-    } catch (e) {
-      console.error('failed to stop pitch-preserving audio', e);
+  ensurePitchAudio(): HTMLAudioElement {
+    if (!this.pitchAudio) {
+      const el = new Audio();
+      el.preload = 'auto';
+      // Time-stretch instead of pitch-shift; prefixed flags for older engines.
+      el.preservesPitch = true;
+      const legacyEl = el as unknown as {
+        mozPreservesPitch?: boolean;
+        webkitPreservesPitch?: boolean;
+      };
+      legacyEl.mozPreservesPitch = true;
+      legacyEl.webkitPreservesPitch = true;
+      this.pitchAudio = el;
     }
-    if (this.activePitchAudio === el) {
-      this.activePitchAudio = null;
+    return this.pitchAudio;
+  }
+
+  // Call synchronously from a click handler: plays silence on the shared
+  // element so later clips may start without a gesture, and resumes a
+  // suspended AudioContext (background noise) while the gesture is active.
+  @action
+  unlockPitchAudio() {
+    this.pitchAudioBlocked = false;
+    if (this.context?.state === 'suspended' && !isTesting()) {
+      this.context.resume().catch(() => {
+        // resumed again before each clip in playTask
+      });
+    }
+    if (this.pitchPlayback) {
+      return; // already playing a clip, so already unlocked
+    }
+    const el = this.ensurePitchAudio();
+    el.src = SILENT_WAV;
+    el.play().catch(() => {
+      // Still locked; playback falls back to Web Audio.
+    });
+  }
+
+  stopPitchAudio() {
+    const playback = this.pitchPlayback;
+    if (!playback) {
+      return;
+    }
+    this.pitchPlayback = null;
+    // Settle first, so the 'pause' event below is not taken as an interruption.
+    playback.finish('stopped');
+    try {
+      this.pitchAudio?.pause();
+    } catch (_e) {
+      // nothing to stop
     }
   }
 
-  // Play a decoded clip at a non-default speed while keeping its natural pitch.
-  // AudioBufferSourceNode.playbackRate would pitch-shift; an <audio> element
-  // with preservesPitch time-stretches instead. We re-encode the buffer to a
-  // WAV blob so the element can decode it on any browser.
-  //
-  // Returns true when playback went through (or was deliberately stopped),
-  // false when it failed to start — the caller then falls back to Web Audio
-  // playback so the user hears the word instead of silence.
+  // Play a decoded clip at `rate` with its natural pitch through the shared
+  // <audio> element (AudioBufferSourceNode.playbackRate would pitch-shift).
+  // The buffer is re-encoded to WAV so any browser can decode it.
   async playBufferAtRate(
     buffer: AudioBuffer,
     rate: number,
     cacheKey?: string,
-  ): Promise<boolean> {
+  ): Promise<PitchPlaybackResult> {
+    if (this.pitchAudioBlocked) {
+      return 'blocked';
+    }
+    this.stopPitchAudio();
+    const el = this.ensurePitchAudio();
     const url = URL.createObjectURL(this.wavBlobFor(buffer, cacheKey));
-    const el = new Audio();
-    el.src = url;
-    // preservesPitch defaults to true where supported; set the legacy-prefixed
-    // flags too for older WebKit/Gecko. Falls back to pitch-shifted playback
-    // (today's behaviour) if the browser ignores it.
-    el.preservesPitch = true;
-    const legacyEl = el as unknown as {
-      mozPreservesPitch?: boolean;
-      webkitPreservesPitch?: boolean;
-    };
-    legacyEl.mozPreservesPitch = true;
-    legacyEl.webkitPreservesPitch = true;
-    // Set defaultPlaybackRate as well: the media load algorithm applies
-    // defaultPlaybackRate on resource selection, so a playbackRate set before
-    // metadata can otherwise be reset to 1x on some browsers (Safari) — which
-    // would silently drop the speed change.
-    el.defaultPlaybackRate = rate;
-    el.playbackRate = rate;
-    this.activePitchAudio = el;
-    let startFailed = false;
-    let resolveEnded: () => void = () => {};
-    const ended = new Promise<void>((resolve) => {
-      resolveEnded = resolve;
-      el.onended = () => resolve();
-      el.onerror = () => resolve();
-      // pause() — from a cancelled playTask's cleanup — must release the race
-      // promptly; otherwise this detached await would hold the object URL for
-      // the full rate-scaled safety window after every Stop. (Natural end
-      // fires 'pause' just before 'ended', so this is also just an earlier
-      // resolution of the same completion.)
-      el.onpause = () => resolve();
+
+    let settled = false;
+    let resolveDone!: (result: PitchPlaybackResult) => void;
+    const done = new Promise<PitchPlaybackResult>((resolve) => {
+      resolveDone = resolve;
     });
-    try {
-      await el.play().catch((e) => {
-        resolveEnded();
-        if ((e as DOMException)?.name === 'AbortError') {
-          // pause() landed while play() was still pending — a routine stop /
-          // next-word interruption, not a playback failure.
-          return;
-        }
-        // Autoplay-policy rejection (gesture-strict browsers like Safari) or
-        // a real media failure. Neither fires onerror, so signal the caller
-        // to fall back to (pitch-shifted) Web Audio playback — a silently
-        // "successful" no-op here would mark words as heard without a sound.
-        console.error('pitch-preserving audio playback failed', e);
-        startFailed = true;
-      });
-      if (!startFailed) {
-        // Real clip length grows as rate shrinks; +1s mirrors the buffer path.
-        const safety = toMilliseconds(buffer.duration) / rate + 1000;
-        await Promise.race([ended, timeout(safety)]);
+    const finish = (result: PitchPlaybackResult) => {
+      if (!settled) {
+        settled = true;
+        resolveDone(result);
       }
+    };
+    const playback = { finish };
+    this.pitchPlayback = playback;
+
+    // Guards drop events left over from the previous clip on this element.
+    const onEnded = () => {
+      if (el.ended) {
+        finish('ended');
+      }
+    };
+    const onPause = () => {
+      if (el.paused) {
+        finish(el.ended ? 'ended' : 'interrupted');
+      }
+    };
+    const onError = () => finish('failed');
+    el.addEventListener('ended', onEnded);
+    el.addEventListener('pause', onPause);
+    el.addEventListener('error', onError);
+
+    let safetyTimer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      el.src = url;
+      // Loading resets playbackRate to defaultPlaybackRate (Safari), so set both.
+      el.defaultPlaybackRate = rate;
+      el.playbackRate = rate;
+      el.play().then(
+        () => {
+          if (!settled) {
+            // Backstop for a missing 'ended'; +1s mirrors the buffer path.
+            const safety = toMilliseconds(buffer.duration) / rate + 1000;
+            safetyTimer = setTimeout(() => finish('ended'), safety);
+          }
+        },
+        (e: unknown) => {
+          const name = (e as DOMException | null)?.name;
+          if (name === 'NotAllowedError') {
+            // Autoplay policy: expected on gesture-strict browsers.
+            this.pitchAudioBlocked = true;
+            finish('blocked');
+          } else if (name === 'AbortError') {
+            // Our own stops settle before pausing, so this one came from outside.
+            finish('interrupted');
+          } else {
+            console.error('pitch-preserving audio playback failed', e);
+            finish('failed');
+          }
+        },
+      );
+      return await done;
     } finally {
-      this.stopPitchAudioElement(el);
+      clearTimeout(safetyTimer);
+      el.removeEventListener('ended', onEnded);
+      el.removeEventListener('pause', onPause);
+      el.removeEventListener('error', onError);
+      if (this.pitchPlayback === playback) {
+        this.pitchPlayback = null;
+        el.pause();
+      }
       URL.revokeObjectURL(url);
     }
-    return !startFailed;
   }
 
   playTask = keepLatestTask({ maxConcurrency: 1 }, async (noizeSeconds = 0) => {
@@ -556,6 +635,7 @@ export default class AudioService extends Service {
     if (hasNoize) {
       noizeSeconds = 0.3;
     }
+    let completed = true;
     try {
       const playbackRate = this.playbackRate;
       this.sources = await this.createSources(this.context, this.buffers || []);
@@ -586,10 +666,8 @@ export default class AudioService extends Service {
               await this.context.resume();
             }
             const rawSource = item.source as unknown;
-            // When the user changed the speech speed, play real audio buffers
-            // through an <audio> element so the pitch stays natural (see
-            // playBufferAtRate). Tone/signal sources are not buffer nodes and
-            // always play at their own rate.
+            // At a non-default speed, real audio buffers go through the
+            // pitch-preserving <audio> path; tone sources keep their rate.
             let sourceRate = 1;
             if (
               rawSource instanceof AudioBufferSourceNode &&
@@ -597,20 +675,22 @@ export default class AudioService extends Service {
               rawSource.buffer
             ) {
               const element = this.audioElements[index];
-              const played = await this.playBufferAtRate(
+              const result = await this.playBufferAtRate(
                 rawSource.buffer,
                 playbackRate,
                 typeof element === 'string' ? element : undefined,
               );
-              if (played) {
-                // The pre-built Web Audio nodes for this clip were bypassed —
-                // drop them from the graph instead of leaving them connected.
+              if (result !== 'blocked' && result !== 'failed') {
+                // The pre-built Web Audio nodes for this clip were bypassed.
                 (item as ISource).gainNode.disconnect();
+                if (result === 'interrupted') {
+                  completed = false;
+                  break;
+                }
                 continue;
               }
-              // <audio> playback failed to start (autoplay policy, media
-              // error): fall back to Web Audio at the same rate. Pitch-shifted,
-              // but audible — silence while marking words heard is worse.
+              // Never started: fall back to Web Audio at the same rate.
+              // Pitch-shifted, but audible.
               sourceRate = playbackRate;
               rawSource.playbackRate.value = playbackRate;
             }
@@ -674,18 +754,14 @@ export default class AudioService extends Service {
       startedSources.forEach(({ source }) => {
         source.stop(0);
       });
-      // Defensive: playBufferAtRate normally stops its own element, but on
-      // cancellation this task unwinds first — pausing here also fires the
-      // element's 'pause' listener, which promptly releases the detached
-      // playBufferAtRate await (and with it the object URL).
-      if (this.activePitchAudio) {
-        this.stopPitchAudioElement(this.activePitchAudio);
-      }
+      // On cancellation this task unwinds before the awaited clip does.
+      this.stopPitchAudio();
       if (!this.isDestroyed && !this.isDestroying) {
         this.isPlaying = false;
         this.totalDuration = 0;
       }
     }
+    return completed;
   });
 
   fakePlayTask = enqueueTask(async () => {

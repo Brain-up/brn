@@ -71,7 +71,7 @@ module('Integration | Component | task-player | repeat step stays replayable', f
     });
     Object.defineProperty(audio, 'playAudio', {
       configurable: true,
-      value: async () => {},
+      value: async () => true,
     });
   });
 
@@ -140,6 +140,28 @@ module('Integration | Component | task-player | repeat step stays replayable', f
     );
 
     await stop(second);
+  });
+
+  test('a word interrupted from outside is not marked heard', async function (assert) {
+    const task = makeTask(['cat', 'dog']);
+    await render(<template><CapturingTaskPlayer @task={{task}} /></template>);
+    const component = lastInstance;
+    const audio = this.owner.lookup('service:audio');
+    // playAudio resolves false when e.g. headphones were unplugged mid-word.
+    Object.defineProperty(audio, 'playAudio', {
+      configurable: true,
+      value: async () => false,
+    });
+
+    const instance = component.interactModeTask.perform();
+    component.playText('cat');
+    await waitUntil(() => playedWords.includes('cat'), { timeout: 5000 });
+    await waitUntil(() => component.activeWord === null, { timeout: 5000 });
+
+    assert.false(component.heardWords.has('cat'), 'interrupted word not heard');
+    assert.true(component.interactModeTask.isRunning, 'loop keeps running');
+
+    await stop(instance);
   });
 
   test('entering an in-progress repeat step keeps existing heardWords', async function (assert) {

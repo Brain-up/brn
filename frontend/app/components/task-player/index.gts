@@ -303,8 +303,8 @@ export default class TaskPlayerComponent extends Component<TaskPlayerSignature> 
           const option = this.args.task.normalizedAnswerOptions.find(
             ({ word }: any) => word === playText,
           );
+          let heard = true;
           if (option) {
-
             if (typeof option.audioFileUrl === 'object' && option.audioFileUrl !== null) {
               await this.audio.setAudioElements([option.audioFileUrl]);
             } else {
@@ -318,9 +318,12 @@ export default class TaskPlayerComponent extends Component<TaskPlayerSignature> 
               ]);
             }
 
-            await this.audio.playAudio();
+            // An outside interruption (headphones unplugged) is not "heard".
+            heard = await this.audio.playAudio();
           }
-          this.heardWords = new Set([...this.heardWords, playText]);
+          if (heard) {
+            this.heardWords = new Set([...this.heardWords, playText]);
+          }
           // Intentionally keep looping once every word has been heard: the
           // repeat step stays interactive so the user can replay any word as
           // many times as they like. Moving on to "Solve" is done manually.
@@ -388,6 +391,8 @@ export default class TaskPlayerComponent extends Component<TaskPlayerSignature> 
 
   @action
   async startTask() {
+    // Must stay synchronous at the top: it needs the click's user gesture.
+    this.audio.unlockPitchAudio();
     this.heardWords = new Set();
     this.justEnteredTask = false;
     this.maybeStartExercise();
