@@ -41,11 +41,11 @@ module('Unit | Service | user-data', function (hooks) {
 
   test('setAudioPlaybackRate updates the value and persists it', function (assert) {
     const service = this.owner.lookup('service:user-data');
-    service.setAudioPlaybackRate(0.5);
-    assert.strictEqual(service.audioPlaybackRate, 0.5, 'value updated');
+    service.setAudioPlaybackRate(1.25);
+    assert.strictEqual(service.audioPlaybackRate, 1.25, 'value updated');
     assert.strictEqual(
       localStorage.getItem(ANON_KEY),
-      '0.5',
+      '1.25',
       'value persisted under the signed-out key',
     );
   });
@@ -58,20 +58,27 @@ module('Unit | Service | user-data', function (hooks) {
 
   test('setAudioPlaybackRate rejects values outside the preset list', function (assert) {
     const service = this.owner.lookup('service:user-data');
-    service.setAudioPlaybackRate(0.5);
+    service.setAudioPlaybackRate(1.25);
 
     service.setAudioPlaybackRate(3); // not a preset
-    assert.strictEqual(service.audioPlaybackRate, 0.5, 'unknown rate is ignored');
+    assert.strictEqual(service.audioPlaybackRate, 1.25, 'unknown rate is ignored');
 
     service.setAudioPlaybackRate(NaN);
-    assert.strictEqual(service.audioPlaybackRate, 0.5, 'NaN is ignored');
+    assert.strictEqual(service.audioPlaybackRate, 1.25, 'NaN is ignored');
 
     service.setAudioPlaybackRate(0);
-    assert.strictEqual(service.audioPlaybackRate, 0.5, 'zero is ignored');
+    assert.strictEqual(service.audioPlaybackRate, 1.25, 'zero is ignored');
+
+    // 0.5 and 1.5 would stack with the backend's adaptive speed past 0.5–1.5×.
+    service.setAudioPlaybackRate(0.5);
+    assert.strictEqual(service.audioPlaybackRate, 1.25, '0.5 is not offered');
+
+    service.setAudioPlaybackRate(1.5);
+    assert.strictEqual(service.audioPlaybackRate, 1.25, '1.5 is not offered');
 
     assert.strictEqual(
       localStorage.getItem(ANON_KEY),
-      '0.5',
+      '1.25',
       'rejected values are not persisted either',
     );
   });
@@ -87,6 +94,14 @@ module('Unit | Service | user-data', function (hooks) {
       service2.audioPlaybackRate,
       1,
       'unknown preset falls back to default',
+    );
+
+    localStorage.setItem(ANON_KEY, '0.5'); // outside the narrowed range
+    const service3 = this.owner.factoryFor('service:user-data').create();
+    assert.strictEqual(
+      service3.audioPlaybackRate,
+      1,
+      'a rate outside the range falls back to default',
     );
   });
 
@@ -114,7 +129,7 @@ module('Unit | Service | user-data', function (hooks) {
   });
 
   test('another user on the same device does not inherit the rate', function (assert) {
-    localStorage.setItem(`${ANON_KEY}:user-a`, '0.5');
+    localStorage.setItem(`${ANON_KEY}:user-a`, '0.75');
     signInAs(this.owner, 'user-b');
     const service = this.owner.lookup('service:user-data');
 
@@ -129,14 +144,14 @@ module('Unit | Service | user-data', function (hooks) {
       value: session,
     });
 
-    service.setAudioPlaybackRate(1.5);
-    assert.strictEqual(service.audioPlaybackRate, 1.5, 'user-a sees their rate');
+    service.setAudioPlaybackRate(1.25);
+    assert.strictEqual(service.audioPlaybackRate, 1.25, 'user-a sees their rate');
 
     session.data.authenticated.user.uid = 'user-b';
     assert.strictEqual(service.audioPlaybackRate, 1, 'user-b sees the default');
 
     session.data.authenticated.user.uid = 'user-a';
-    assert.strictEqual(service.audioPlaybackRate, 1.5, 'user-a still has theirs');
+    assert.strictEqual(service.audioPlaybackRate, 1.25, 'user-a still has theirs');
   });
 
   test('the rate still applies for the session when storage throws', function (assert) {

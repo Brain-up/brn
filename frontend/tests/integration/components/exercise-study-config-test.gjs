@@ -55,11 +55,11 @@ module('Integration | Component | exercise-study-config', function(hooks) {
     assert.dom('[data-test-speech-rate]').exists('speech-rate selector is shown');
     assert.dom('[data-test-speech-rate]').hasValue('1', 'reflects the current preference');
 
-    await fillIn('[data-test-speech-rate]', '0.5');
+    await fillIn('[data-test-speech-rate]', '0.75');
 
     assert.strictEqual(
       userData.audioPlaybackRate,
-      0.5,
+      0.75,
       'selecting a rate updates the user preference',
     );
   });
@@ -81,7 +81,10 @@ module('Integration | Component | exercise-study-config', function(hooks) {
     assert
       .dom('[data-test-speech-rate] option[value="1"]')
       .hasText('t:study_config.speech_rate_normal', '1× is marked as normal');
-    assert.dom('[data-test-speech-rate] option[value="0.5"]').hasText('0.5×');
+    assert
+      .dom('[data-test-speech-rate] option')
+      .exists({ count: 3 }, '0.75×, 1× and 1.25× only');
+    assert.dom('[data-test-speech-rate] option[value="0.75"]').hasText('0.75×');
     assert.true(
       document.querySelector('[data-test-speech-rate]').offsetHeight >= 44,
       'touch target is at least 44px tall',

@@ -443,7 +443,7 @@ module('Unit | Service | audio', function (hooks) {
     test('playTask routes through the pitch-preserving path when rate != 1', async function (assert) {
       const service = this.owner.lookup('service:audio');
       stubContext(service);
-      service.userData.setAudioPlaybackRate(0.5);
+      service.userData.setAudioPlaybackRate(0.75);
 
       const calls = [];
       service.playBufferAtRate = async (buffer, rate) => {
@@ -468,7 +468,7 @@ module('Unit | Service | audio', function (hooks) {
       await service.playTask.perform();
 
       assert.strictEqual(calls.length, 1, 'pitch-preserving playback was used');
-      assert.strictEqual(calls[0].rate, 0.5, 'forwarded the user rate');
+      assert.strictEqual(calls[0].rate, 0.75, 'forwarded the user rate');
       assert.strictEqual(calls[0].buffer, source.buffer, 'forwarded the decoded buffer');
       assert.false(started, 'web-audio source.start is skipped at a non-default rate');
       assert.true(disconnected, 'bypassed web-audio nodes are dropped from the graph');
@@ -482,7 +482,7 @@ module('Unit | Service | audio', function (hooks) {
     test('playTask falls back to pitch-shifted Web Audio when <audio> playback fails', async function (assert) {
       const service = this.owner.lookup('service:audio');
       stubContext(service);
-      service.userData.setAudioPlaybackRate(0.5);
+      service.userData.setAudioPlaybackRate(0.75);
 
       // Simulate a gesture-strict browser rejecting <audio>.play()
       service.playBufferAtRate = async () => 'blocked';
@@ -503,7 +503,7 @@ module('Unit | Service | audio', function (hooks) {
       assert.true(started, 'web-audio fallback is started so the word is audible');
       assert.strictEqual(
         source.playbackRate.value,
-        0.5,
+        0.75,
         'the fallback applies the user rate (pitch-shifted, but not silent)',
       );
     });
@@ -537,11 +537,11 @@ module('Unit | Service | audio', function (hooks) {
 
     test('playbackRate applies the stored rate only to WORDS and MATRIX', function (assert) {
       const service = this.owner.lookup('service:audio');
-      service.userData.setAudioPlaybackRate(0.5);
+      service.userData.setAudioPlaybackRate(0.75);
 
       for (const mechanism of ['WORDS', 'MATRIX']) {
         setMechanism(this.owner, mechanism);
-        assert.strictEqual(service.playbackRate, 0.5, `${mechanism} uses the rate`);
+        assert.strictEqual(service.playbackRate, 0.75, `${mechanism} uses the rate`);
       }
       for (const mechanism of [
         'SIGNALS',
@@ -558,7 +558,7 @@ module('Unit | Service | audio', function (hooks) {
     test('playTask ignores a stored rate for exercise types without the control', async function (assert) {
       const service = this.owner.lookup('service:audio');
       stubContext(service);
-      service.userData.setAudioPlaybackRate(0.5);
+      service.userData.setAudioPlaybackRate(0.75);
       setMechanism(this.owner, 'PHONEME_PAIRS');
 
       let diverted = false;
@@ -834,7 +834,7 @@ module('Unit | Service | audio', function (hooks) {
       test('cancelling playTask stops the clip and releases it', async function (assert) {
         const service = this.owner.lookup('service:audio');
         stubContext(service);
-        service.userData.setAudioPlaybackRate(0.5);
+        service.userData.setAudioPlaybackRate(0.75);
         const source = fakeBufferSource(0.001);
         source.buffer = makeBuffer();
         service.createSources = async () => [
@@ -862,7 +862,7 @@ module('Unit | Service | audio', function (hooks) {
       test('an interruption ends the pass early and reports it', async function (assert) {
         const service = this.owner.lookup('service:audio');
         stubContext(service);
-        service.userData.setAudioPlaybackRate(0.5);
+        service.userData.setAudioPlaybackRate(0.75);
         const first = fakeBufferSource(0.001);
         first.buffer = makeBuffer();
         const second = fakeBufferSource(0.001);
@@ -889,7 +889,7 @@ module('Unit | Service | audio', function (hooks) {
       test('playTask resolves true when every clip ends', async function (assert) {
         const service = this.owner.lookup('service:audio');
         stubContext(service);
-        service.userData.setAudioPlaybackRate(0.5);
+        service.userData.setAudioPlaybackRate(0.75);
         const source = fakeBufferSource(0.001);
         source.buffer = makeBuffer();
         service.createSources = async () => [
