@@ -142,9 +142,6 @@ statistics:
   time_board: Time
   continue: Continue
 
-task_link:
-  exercise: Exercise
-
 service_message:
   no_tasks: There are no tasks in this exercise
 
