@@ -64,14 +64,29 @@ module('Integration | Component | exercise-study-config', function(hooks) {
     );
   });
 
-  test('it hides the speech-rate selector for pure-tone SIGNALS exercises', async function (assert) {
+  test('it shows the speech-rate selector for MATRIX exercises', async function (assert) {
     const controller = this.owner.lookup('controller:group.series.subgroup.exercise.task');
-    controller.set('model', { exerciseMechanism: 'SIGNALS' });
+    controller.set('model', { exerciseMechanism: 'MATRIX' });
 
     await render(<template><ExerciseStudyConfig /></template>);
 
-    assert
-      .dom('[data-test-speech-rate]')
-      .doesNotExist('speech rate is hidden where it has no effect (tone exercises)');
+    assert.dom('[data-test-speech-rate]').exists();
   });
+
+  for (const exerciseMechanism of [
+    'SIGNALS',
+    'PHONEME_PAIRS',
+    'AUDITORY_SEQUENCE',
+    'PROSODY',
+    'ENVIRONMENTAL_SOUNDS',
+  ]) {
+    test(`it hides the speech-rate selector for ${exerciseMechanism} exercises`, async function (assert) {
+      const controller = this.owner.lookup('controller:group.series.subgroup.exercise.task');
+      controller.set('model', { exerciseMechanism });
+
+      await render(<template><ExerciseStudyConfig /></template>);
+
+      assert.dom('[data-test-speech-rate]').doesNotExist();
+    });
+  }
 });

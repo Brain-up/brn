@@ -363,6 +363,16 @@ module('Unit | Service | audio', function (hooks) {
   });
 
   module('playback rate (speech speed)', function (hooks) {
+    function setMechanism(owner, exerciseMechanism) {
+      owner
+        .lookup('controller:group.series.subgroup.exercise.task')
+        .set('model', { exerciseMechanism });
+    }
+
+    hooks.beforeEach(function () {
+      setMechanism(this.owner, 'WORDS');
+    });
+
     hooks.afterEach(function () {
       localStorage.removeItem('brn-audio-playback-rate');
     });
@@ -523,6 +533,53 @@ module('Unit | Service | audio', function (hooks) {
       assert.false(diverted, 'no pitch-preserving diversion at rate 1');
       assert.true(started, 'web-audio source.start is used at rate 1');
       assert.strictEqual(source.playbackRate.value, 1, 'playbackRate untouched');
+    });
+
+    test('playbackRate applies the stored rate only to WORDS and MATRIX', function (assert) {
+      const service = this.owner.lookup('service:audio');
+      service.userData.setAudioPlaybackRate(0.5);
+
+      for (const mechanism of ['WORDS', 'MATRIX']) {
+        setMechanism(this.owner, mechanism);
+        assert.strictEqual(service.playbackRate, 0.5, `${mechanism} uses the rate`);
+      }
+      for (const mechanism of [
+        'SIGNALS',
+        'PHONEME_PAIRS',
+        'AUDITORY_SEQUENCE',
+        'PROSODY',
+        'ENVIRONMENTAL_SOUNDS',
+      ]) {
+        setMechanism(this.owner, mechanism);
+        assert.strictEqual(service.playbackRate, 1, `${mechanism} ignores the rate`);
+      }
+    });
+
+    test('playTask ignores a stored rate for exercise types without the control', async function (assert) {
+      const service = this.owner.lookup('service:audio');
+      stubContext(service);
+      service.userData.setAudioPlaybackRate(0.5);
+      setMechanism(this.owner, 'PHONEME_PAIRS');
+
+      let diverted = false;
+      service.playBufferAtRate = async () => {
+        diverted = true;
+        return true;
+      };
+      const source = fakeBufferSource(0.01);
+      let started = false;
+      source.start = () => {
+        started = true;
+        setTimeout(() => source._onended && source._onended(), 5);
+      };
+      service.createSources = async () => [{ source, gainNode: {} }];
+      service.buffers = [{}];
+
+      await service.playTask.perform();
+
+      assert.false(diverted, 'no pitch-preserving diversion');
+      assert.true(started, 'played through Web Audio');
+      assert.strictEqual(source.playbackRate.value, 1, 'natural speed');
     });
 
     test('wavBlobFor caches encoded blobs by key and encodes uncached buffers once', function (assert) {

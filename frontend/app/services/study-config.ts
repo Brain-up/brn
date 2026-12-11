@@ -23,11 +23,14 @@ export default class StudyConfigService extends Service {
       return this.allowImagesInTask;
     }
 
+    // Speech speed is offered (and applied) only where the audio is spoken
+    // words; phoneme pairs, prosody, sounds and signals keep their timing.
     get allowSpeechRate(): boolean {
-      // Speech-rate only affects decoded audio buffers (words, sounds, prosody).
-      // Pure-tone SIGNALS exercises play through Tone synths and are unaffected,
-      // so the control would be misleading there. Show it everywhere else.
-      return this.task?.exerciseMechanism !== ExerciseMechanism.SIGNALS;
+      const mechanism = this.task?.exerciseMechanism;
+      return (
+        mechanism === ExerciseMechanism.WORDS ||
+        mechanism === ExerciseMechanism.MATRIX
+      );
     }
 
     get showImages() {

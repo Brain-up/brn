@@ -23,4 +23,24 @@ module('Unit | Service | study-config', function(hooks) {
     service.toggleImageVisibility();
     assert.true(service.showImages);
   });
+
+  test('speech speed is offered only for WORDS and MATRIX exercises', function (assert) {
+    const controller = this.owner.lookup('controller:group.series.subgroup.exercise.task');
+    const service = this.owner.lookup('service:study-config');
+    const expected = {
+      WORDS: true,
+      MATRIX: true,
+      SIGNALS: false,
+      PHONEME_PAIRS: false,
+      AUDITORY_SEQUENCE: false,
+      PROSODY: false,
+      ENVIRONMENTAL_SOUNDS: false,
+    };
+    for (const [exerciseMechanism, allowed] of Object.entries(expected)) {
+      controller.set('model', { exerciseMechanism });
+      assert.strictEqual(service.allowSpeechRate, allowed, exerciseMechanism);
+    }
+    controller.set('model', undefined);
+    assert.false(service.allowSpeechRate, 'no task → not offered');
+  });
 });

@@ -35,6 +35,7 @@ import type { Signal as SignalModel } from 'brn/schemas/signal';
 import Intl from 'ember-intl/services/intl';
 import { PolySynth, Synth, SynthOptions } from 'tone';
 import UserDataService from './user-data';
+import StudyConfigService from './study-config';
 import StudyingTimerService from './studying-timer';
 import type { Exercise } from 'brn/schemas/exercise';
 
@@ -55,7 +56,16 @@ export default class AudioService extends Service {
   @service('intl') declare intl: Intl;
   @service('user-data') declare userData: UserDataService;
   @service('studying-timer') declare studyingTimer: StudyingTimerService;
+  @service('study-config') declare studyConfig: StudyConfigService;
   context!: AudioContext;
+
+  // The stored preference applies only to exercise types that offer the
+  // control; a hidden-but-stored rate must not slow anything else down.
+  get playbackRate(): number {
+    return this.studyConfig.allowSpeechRate
+      ? this.userData.audioPlaybackRate
+      : 1;
+  }
 
   willDestroy(): void {
     super.willDestroy();
@@ -402,10 +412,8 @@ export default class AudioService extends Service {
     }
   });
 
-  // `rate` defaults to the live preference, but playTask passes its own
-  // snapshot so every word in one playback pass uses the same rate even if
-  // the user changes the setting mid-pass.
-  nativePlayText(txt: string, rate = this.userData.audioPlaybackRate) {
+  // playTask passes its own snapshot so one pass uses a single rate.
+  nativePlayText(txt: string, rate = this.playbackRate) {
     const lang = this.userData.activeLocale;
     const voices = speechSynthesis.getVoices().filter((e) => e.lang.toLowerCase() === lang);
     const voicesToPlay: SpeechSynthesisVoice[] = [
@@ -549,7 +557,7 @@ export default class AudioService extends Service {
       noizeSeconds = 0.3;
     }
     try {
-      const playbackRate = this.userData.audioPlaybackRate;
+      const playbackRate = this.playbackRate;
       this.sources = await this.createSources(this.context, this.buffers || []);
       this.totalDuration =
         this.calcDurationForSources(this.sources, playbackRate) +
