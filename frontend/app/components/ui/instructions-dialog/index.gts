@@ -1,6 +1,7 @@
 import Component from '@glimmer/component';
 import { action } from '@ember/object';
 import { on } from '@ember/modifier';
+import { guidFor } from '@ember/object/internals';
 import didInsert from '@ember/render-modifiers/modifiers/did-insert';
 import { t } from 'ember-intl';
 
@@ -18,15 +19,24 @@ interface UiInstructionsDialogSignature {
 export default class UiInstructionsDialogComponent extends Component<UiInstructionsDialogSignature> {
   dialogElement: HTMLDialogElement | null = null;
 
+  titleId = `${guidFor(this)}-title`;
+
   @action
   onInsert(element: HTMLDialogElement) {
     this.dialogElement = element;
     element.showModal();
     element.addEventListener('close', this.onDialogClose);
+    // showModal() focuses the first focusable element (the header ×).
+    // Put focus on the primary "Got it" button instead.
+    element
+      .querySelector<HTMLButtonElement>('[data-test-instructions-dialog-close]')
+      ?.focus();
   }
 
   @action
   onDialogClose() {
+    // Native 'close' event, e.g. the user pressed ESC.
+    this.dialogElement?.removeEventListener('close', this.onDialogClose);
     this.args.onClose();
   }
 
@@ -47,16 +57,15 @@ export default class UiInstructionsDialogComponent extends Component<UiInstructi
   <template>
     <dialog
       data-test-instructions-dialog
-      aria-modal="true"
-      aria-labelledby="instructions-dialog-title"
-      class="p-0 rounded-lg shadow-xl backdrop:bg-black/50 w-full max-w-[calc(100vw-1rem)] sm:max-w-2xl"
+      aria-labelledby={{this.titleId}}
+      class="m-auto p-0 rounded-lg shadow-xl backdrop:bg-black/50 w-full max-w-[calc(100vw-1rem)] sm:max-w-2xl"
       ...attributes
       {{didInsert this.onInsert}}
     >
       <div class="flex flex-col max-h-[85vh]">
         <header class="flex items-start justify-between px-6 pt-6 pb-4 border-b border-gray-100">
           <h2
-            id="instructions-dialog-title"
+            id={{this.titleId}}
             data-test-instructions-dialog-title
             class="text-xl font-semibold text-gray-800"
           >
