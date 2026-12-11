@@ -30,7 +30,8 @@ audio_player:
   selected_words_of: Выбрано {selected} слов из {total}
 
 study_config:
-  speech_rate: Скорость речи
+  speech_rate: Скорость речи относительно обычной
+  speech_rate_normal: "{rate} (обычная)"
 
 login_form:
   login: Логин

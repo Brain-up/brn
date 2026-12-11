@@ -30,7 +30,8 @@ audio_player:
   selected_words_of: Selected {selected} words of {total}
 
 study_config:
-  speech_rate: Speech speed
+  speech_rate: Speech speed relative to normal
+  speech_rate_normal: "{rate} (normal)"
 
 login_form:
   error_bad_credentials: Incorrect login or password

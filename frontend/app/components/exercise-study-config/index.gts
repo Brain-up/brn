@@ -10,28 +10,32 @@ import { t } from 'ember-intl';
 import FaIcon from '@fortawesome/ember-fontawesome/components/fa-icon';
 
 export default class ExerciseStudyConfigComponent extends Component {
-    @service('study-config') studyConfig!: StudyConfigService;
-    @service('user-data') userData!: UserDataService;
-    @service('intl') intl!: IntlService;
+  @service('study-config') studyConfig!: StudyConfigService;
+  @service('user-data') userData!: UserDataService;
+  @service('intl') intl!: IntlService;
 
-    get playbackRate() {
-      return this.userData.audioPlaybackRate;
-    }
+  get playbackRate() {
+    return this.userData.audioPlaybackRate;
+  }
 
-    get rateOptions() {
-      // Only the visible label is localized (ru-ru sees "0,75×"); the machine
-      // value stays dot-formatted so Number.parseFloat can read it back.
-      return AUDIO_PLAYBACK_RATES.map((rate) => ({
+  get rateOptions() {
+    // Localized label ("0,75×" in ru-ru); the option value stays machine-readable.
+    return AUDIO_PLAYBACK_RATES.map((rate) => {
+      const formatted = `${this.intl.formatNumber(rate, {})}×`;
+      return {
         rate,
-        label: `${this.intl.formatNumber(rate, {})}×`,
-      }));
-    }
+        label:
+          rate === 1
+            ? this.intl.t('study_config.speech_rate_normal', { rate: formatted })
+            : formatted,
+      };
+    });
+  }
 
-    @action
-    onPlaybackRateChange(e: Event & { target: HTMLSelectElement }) {
-      this.userData.setAudioPlaybackRate(Number.parseFloat(e.target.value));
-    }
-
+  @action
+  onPlaybackRateChange(e: Event & { target: HTMLSelectElement }) {
+    this.userData.setAudioPlaybackRate(Number.parseFloat(e.target.value));
+  }
 
   <template>
     {{#if this.studyConfig.showImageToggler}}
@@ -55,26 +59,22 @@ export default class ExerciseStudyConfigComponent extends Component {
     {{#if this.studyConfig.allowSpeechRate}}
       <div class="mt-2 mb-2 ml-2 mr-2 flex items-center gap-2">
         <label
+          data-test-speech-rate-label
           for="exercise-speech-rate"
           class="flex items-center gap-1 text-sm font-medium text-gray-700"
         >
-          {{! Speedometer icon — gives the control meaning on mobile, where the
-              text label is hidden to keep the exercise header compact. }}
           <FaIcon
             aria-hidden="true"
             class="w-4 h-4 text-blue-700"
             @icon="gauge-high"
           />
-          <span class="hidden sm:inline">{{t "study_config.speech_rate"}}</span>
+          {{! Screen-reader only on small screens to keep the header compact. }}
+          <span class="sr-only md:not-sr-only">{{t "study_config.speech_rate"}}</span>
         </label>
-        {{! Selection is driven by per-option `selected`; a `value` binding on
-            <select> is not applied by this Glimmer version (CI: hasValue fails). }}
         <select
           data-test-speech-rate
           id="exercise-speech-rate"
-          aria-label={{t "study_config.speech_rate"}}
-          title={{t "study_config.speech_rate"}}
-          class="focus:ring-blue-300 focus:border-blue-500 py-1 pl-2 pr-6 text-sm text-blue-700 bg-white border border-blue-700 rounded-full cursor-pointer"
+          class="focus:ring-blue-300 focus:border-blue-500 min-h-[44px] py-2 pl-3 pr-8 text-sm text-blue-700 bg-white border border-blue-700 rounded-full cursor-pointer"
           {{on "change" this.onPlaybackRateChange}}
         >
           {{#each this.rateOptions as |rateOption|}}

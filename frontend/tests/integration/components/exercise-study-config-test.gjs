@@ -64,6 +64,30 @@ module('Integration | Component | exercise-study-config', function(hooks) {
     );
   });
 
+  test('the speech-rate selector has one accessible name, relative to normal', async function (assert) {
+    const controller = this.owner.lookup('controller:group.series.subgroup.exercise.task');
+    controller.set('model', { exerciseMechanism: 'WORDS' });
+
+    await render(<template><ExerciseStudyConfig /></template>);
+
+    assert
+      .dom('[data-test-speech-rate-label]')
+      .hasAttribute('for', 'exercise-speech-rate')
+      .hasText('t:study_config.speech_rate');
+    assert
+      .dom('[data-test-speech-rate]')
+      .doesNotHaveAttribute('aria-label')
+      .doesNotHaveAttribute('title');
+    assert
+      .dom('[data-test-speech-rate] option[value="1"]')
+      .hasText('t:study_config.speech_rate_normal', '1× is marked as normal');
+    assert.dom('[data-test-speech-rate] option[value="0.5"]').hasText('0.5×');
+    assert.true(
+      document.querySelector('[data-test-speech-rate]').offsetHeight >= 44,
+      'touch target is at least 44px tall',
+    );
+  });
+
   test('it shows the speech-rate selector for MATRIX exercises', async function (assert) {
     const controller = this.owner.lookup('controller:group.series.subgroup.exercise.task');
     controller.set('model', { exerciseMechanism: 'MATRIX' });
