@@ -12,8 +12,9 @@ import type StudyingTimerService from 'brn/services/studying-timer';
 interface InstructionsTriggerSignature {
   Args: {
     /**
-     * `header` — pill for the purple app header: icon only below `sm`,
-     * icon + label from `sm` up.
+     * `header` — for the purple app header: icon only, plus the text
+     * label from `2xl` up (below that the label is screen-reader only —
+     * the header has no room for it next to the nav links).
      * `icon` — round icon-only button (used inside an exercise).
      */
     variant: 'header' | 'icon';
@@ -79,12 +80,12 @@ export default class InstructionsTriggerComponent extends Component<Instructions
         data-test-instructions-trigger
         type="button"
         aria-haspopup="dialog"
-        class="btn-press inline-flex items-center justify-center shrink-0 gap-1.5 min-h-[44px] min-w-[44px] sm:px-3 py-2 text-white bg-white/10 hover:bg-white/20 rounded-full text-xs sm:text-sm font-semibold tracking-wider uppercase whitespace-nowrap"
+        class="btn-press inline-flex items-center justify-center shrink-0 gap-1.5 min-h-[44px] min-w-[44px] 2xl:px-3 py-2 text-white bg-white/10 hover:bg-white/20 rounded-full text-xs sm:text-sm font-semibold tracking-wider uppercase whitespace-nowrap"
         {{on "click" this.open}}
         ...attributes
       >
         <UiHelp @color="#ffffff" class="w-5 h-5 shrink-0" aria-hidden="true" />
-        <span data-test-instructions-trigger-label class="sr-only sm:not-sr-only">
+        <span data-test-instructions-trigger-label class="sr-only 2xl:not-sr-only">
           {{t @labelKey}}
         </span>
       </button>

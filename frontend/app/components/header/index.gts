@@ -85,7 +85,7 @@ export default class HeaderComponent extends Component {
       ...attributes
     >
       {{#if this.session.isAuthenticated}}
-        <nav class="sm:px-4 sm:py-3 flex items-center px-2 py-2">
+        <nav class="sm:px-4 sm:py-3 flex items-center px-1.5 py-2">
           <LinkTo
             @route="index"
             data-test-logo
@@ -99,14 +99,14 @@ export default class HeaderComponent extends Component {
                 @route="groups"
                 @query={{hash locale=this.activeLocale}}
                 data-test-group-link
-                class="hover:bg-white hover:text-purple-primary sm:inline-block sm:px-4 hidden px-2 py-2 font-semibold tracking-wider uppercase rounded-full"
+                class="hover:bg-white hover:text-purple-primary xl:inline-block xl:px-4 hidden px-2 py-2 font-semibold tracking-wider uppercase rounded-full"
               >
                 {{t "header.groups"}}
               </LinkTo>
               <LinkTo
                 @route="profile.statistics"
                 data-test-statistics-link
-                class="hover:bg-white hover:text-purple-primary sm:inline-block sm:px-4 hidden px-2 py-2 font-semibold tracking-wider uppercase rounded-full"
+                class="hover:bg-white hover:text-purple-primary xl:inline-block xl:px-4 hidden px-2 py-2 font-semibold tracking-wider uppercase rounded-full"
               >
                 {{t "header.statistics"}}
               </LinkTo>
@@ -121,11 +121,11 @@ export default class HeaderComponent extends Component {
                 rel="noopener noreferrer"
                 href="https://t.me/BrainUpUsers"
                 title="Телеграм чат для пользователей"
-                class="hover:bg-white hover:text-purple-primary xl:inline-block xl:px-4 hidden px-2 py-2 font-bold tracking-wider uppercase rounded-full"
+                class="hover:bg-white hover:text-purple-primary 2xl:inline-block 2xl:px-4 hidden px-2 py-2 font-bold tracking-wider uppercase rounded-full"
               >
                 Telegram
               </a>
-              <span class="md:inline-flex md:px-2 items-center shrink-0 hidden font-semibold tracking-wider text-white uppercase">
+              <span class="lg:inline-flex lg:px-2 items-center shrink-0 hidden font-semibold tracking-wider text-white uppercase">
                 <button
                   type="button"
                   class="btn-press hover:text-white/50 min-h-[44px] min-w-[44px] py-2 text-white bg-transparent rounded uppercase {{if (eq this.activeLocale 'ru-ru') 'font-bold'}}"
@@ -140,14 +140,14 @@ export default class HeaderComponent extends Component {
               </span>
               <div id="other-menu" class="dropdown relative rounded-full">
                 <button
-                  class="btn-press sm:px-4 inline-block px-2 py-2 font-bold tracking-wider uppercase rounded-full"
+                  class="btn-press sm:px-4 inline-block px-0.5 py-2 font-bold tracking-wider uppercase rounded-full"
                   type="button"
                 >{{t "header.more"}}</button>
                 <input type="checkbox" />
                 <div class="sm:text-base bottom absolute z-20 py-2 text-xs rounded">
-                  <LinkTo class="sm:hidden" @route="groups" @query={{hash locale=this.activeLocale}} {{on "click" this.closeMenu}}>{{t "header.groups"}}</LinkTo>
-                  <LinkTo class="sm:hidden" @route="profile.statistics" {{on "click" this.closeMenu}}>{{t "header.statistics"}}</LinkTo>
-                  <div class="md:hidden flex items-center px-5 py-1">
+                  <LinkTo class="xl:hidden" @route="groups" @query={{hash locale=this.activeLocale}} {{on "click" this.closeMenu}}>{{t "header.groups"}}</LinkTo>
+                  <LinkTo class="xl:hidden" @route="profile.statistics" {{on "click" this.closeMenu}}>{{t "header.statistics"}}</LinkTo>
+                  <div class="lg:hidden flex items-center px-5 py-1">
                     <button
                       type="button"
                       class="btn-press hover:opacity-50 py-1 text-white bg-transparent uppercase {{if (eq this.activeLocale 'ru-ru') 'font-bold'}}"
@@ -161,7 +161,7 @@ export default class HeaderComponent extends Component {
                     >EN</button>
                   </div>
                   <LinkTo class="lg:hidden" @route="description" {{on "click" this.closeMenu}}>{{t "header.about"}}</LinkTo>
-                  <a class="xl:hidden" target="_blank" href="https://t.me/BrainUpUsers" rel="noopener noreferrer" {{on "click" this.closeMenu}}>Telegram<ExternalLinkIcon /></a>
+                  <a class="2xl:hidden" target="_blank" href="https://t.me/BrainUpUsers" rel="noopener noreferrer" {{on "click" this.closeMenu}}>Telegram<ExternalLinkIcon /></a>
                   <a target="_blank" href="https://opencollective.com/brainup" rel="noopener noreferrer">{{t "header.donate"}}<ExternalLinkIcon /></a>
                   <a target="_blank" href="https://github.com/Brain-up/brn" rel="noopener noreferrer">{{t "header.github"}}<ExternalLinkIcon /></a>
                   <LinkTo @route="contact" {{on "click" this.closeMenu}}>{{t "header.contact"}}</LinkTo>
@@ -176,7 +176,7 @@ export default class HeaderComponent extends Component {
               </div>
             </div>
           </div>
-          <div class="sm:ml-4 flex items-center shrink-0 ml-1 gap-2 sm:gap-3">
+          <div class="sm:ml-4 flex items-center shrink-0 ml-1 gap-1 sm:gap-3">
             <InstructionsTrigger
               @variant="header"
               @labelKey="instructions.trigger_label"
@@ -193,7 +193,7 @@ export default class HeaderComponent extends Component {
               @route="profile"
               class="hover:text-white/50 focus:underline flex items-center font-medium text-white transition duration-150 ease-in-out"
             >
-              <div class="sm:w-10 sm:h-10 sm:mr-2 w-8 h-8 mr-1 border border-gray-400 rounded-full">
+              <div class="sm:w-10 sm:h-10 sm:mr-2 w-8 h-8 border border-gray-400 rounded-full">
                 <img
                   src="{{this.avatarUrl}}"
                   alt="user avatar"
@@ -209,7 +209,7 @@ export default class HeaderComponent extends Component {
               data-test-logout-button
               type="button"
               disabled={{this.isLoggingOut}}
-              class="btn-press hover:text-white/50 text-xs inline-block leading-none text-white border-0 {{if this.isLoggingOut 'opacity-50 cursor-not-allowed'}}"
+              class="btn-press hover:text-white/50 text-xs inline-block w-min sm:w-auto leading-none text-white border-0 {{if this.isLoggingOut 'opacity-50 cursor-not-allowed'}}"
               {{on "click" this.logout}}
             >
               {{#if this.isLoggingOut}}

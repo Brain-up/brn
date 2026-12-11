@@ -81,7 +81,7 @@ export default class GlobalTimerComponent extends Component<GlobalTimerSignature
   });
 
   <template>
-    <div class="sm:mr-3 md:mr-4 lg:mr-6 mr-1">
+    <div class="sm:mr-3 md:mr-4 lg:mr-6">
       <span
         title={{this.minutes}}
         data-test-timer-container
@@ -127,7 +127,7 @@ export default class GlobalTimerComponent extends Component<GlobalTimerSignature
             fill="#503DAD"
           ></path>
         </svg>
-        <span class="text-purple-primary ml-2">
+        <span class="text-purple-primary sm:ml-2 ml-1">
           {{this.minutes}}
         </span>
       </span>

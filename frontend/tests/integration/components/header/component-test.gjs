@@ -30,7 +30,7 @@ module('Integration | Component | header', function (hooks) {
 
     const trigger = '[data-test-instructions-trigger]';
     assert.dom(trigger).exists();
-    // Icon-only below `sm`: the label stays in the accessibility tree.
+    // Icon-only on most widths: the label stays in the accessibility tree.
     assert.dom(trigger).hasText('t:instructions.trigger_label');
     assert.dom(`${trigger} [data-test-instructions-trigger-label]`).hasClass('sr-only');
 

@@ -172,7 +172,7 @@ module('Integration | Component | instructions-trigger', function (hooks) {
     assert.true(find('[data-test-instructions-dialog]').open);
   });
 
-  test('header variant: icon is decorative, label is the accessible name and is visually hidden below sm', async function (assert) {
+  test('header variant: icon is decorative, label is the accessible name and is only visible from 2xl', async function (assert) {
     await render(
       <template>
         <InstructionsTrigger
@@ -193,8 +193,8 @@ module('Integration | Component | instructions-trigger', function (hooks) {
     assert.dom(trigger).hasText('t:instructions.trigger_label');
     assert
       .dom(`${trigger} [data-test-instructions-trigger-label]`)
-      .hasClass('sr-only', 'label is screen-reader only on small screens')
-      .hasClass('sm:not-sr-only', 'label is visible from sm up');
+      .hasClass('sr-only', 'label is screen-reader only on smaller screens')
+      .hasClass('2xl:not-sr-only', 'label is visible from 2xl up');
     assert.dom(`${trigger} svg`).hasAttribute('aria-hidden', 'true');
     assert.dom(trigger).hasClass('min-h-[44px]');
     assert.dom(trigger).hasClass('min-w-[44px]');
