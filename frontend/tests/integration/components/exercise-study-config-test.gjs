@@ -9,7 +9,7 @@ module('Integration | Component | exercise-study-config', function(hooks) {
   setupIntl(hooks, 'en-us');
 
   hooks.afterEach(function () {
-    localStorage.removeItem('audioPlaybackRate');
+    localStorage.removeItem('brn-audio-playback-rate');
   });
 
   test('it renders', async function(assert) {

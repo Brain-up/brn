@@ -6,9 +6,11 @@ import IntlService from 'ember-intl/services/intl';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 
-// Selectable speech-playback speeds, slowest → fastest. 1 is the natural rate.
+// Selectable speech-playback multipliers, slowest → fastest, relative to the
+// speed the audio arrives at. 1 leaves it unchanged.
 export const AUDIO_PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5] as const;
 const DEFAULT_AUDIO_PLAYBACK_RATE = 1;
+const PLAYBACK_RATE_STORAGE_KEY = 'brn-audio-playback-rate';
 
 function isValidPlaybackRate(rate: number): boolean {
   return AUDIO_PLAYBACK_RATES.includes(
@@ -16,22 +18,15 @@ function isValidPlaybackRate(rate: number): boolean {
   );
 }
 
-function readStoredPlaybackRate(): number {
+function readStoredPlaybackRate(key: string): number {
   let stored = '';
   try {
-    stored = localStorage.getItem('audioPlaybackRate') ?? '';
-  } catch (e) {
-    // Storage access can throw (blocked site data, lockdown/webview modes).
-    // This runs during service instantiation, so degrade to the default
-    // rather than crashing every route that injects user-data.
-    console.error('audioPlaybackRate: localStorage unavailable', e);
+    stored = localStorage.getItem(key) ?? '';
+  } catch (_e) {
+    // Storage can be blocked (lockdown / webview modes); use the default.
   }
   const raw = Number.parseFloat(stored);
-  // Guard against corrupt/stale values; only accept one of the known rates.
-  if (isValidPlaybackRate(raw)) {
-    return raw;
-  }
-  return DEFAULT_AUDIO_PLAYBACK_RATE;
+  return isValidPlaybackRate(raw) ? raw : DEFAULT_AUDIO_PLAYBACK_RATE;
 }
 
 export default class UserDataService extends Service {
@@ -81,26 +76,40 @@ export default class UserDataService extends Service {
     return prefix === 'groups' || prefix === 'group';
   }
 
-  @tracked _audioPlaybackRate: number = readStoredPlaybackRate();
+  // Per user, like gamification / audiometry history, so a shared device does
+  // not carry one user's speed over to the next.
+  get playbackRateStorageKey(): string {
+    const userId = this.session?.data?.authenticated?.user?.uid;
+    return userId
+      ? `${PLAYBACK_RATE_STORAGE_KEY}:${userId}`
+      : PLAYBACK_RATE_STORAGE_KEY;
+  }
+
+  // The last rate set in this session. Kept in memory as well so the choice
+  // still applies when storage is unavailable, and keyed so it is ignored
+  // once a different user signs in.
+  @tracked private lastSetPlaybackRate: { key: string; rate: number } | null =
+    null;
 
   get audioPlaybackRate(): number {
-    return this._audioPlaybackRate;
+    const key = this.playbackRateStorageKey;
+    if (this.lastSetPlaybackRate?.key === key) {
+      return this.lastSetPlaybackRate.rate;
+    }
+    return readStoredPlaybackRate(key);
   }
 
   @action setAudioPlaybackRate(rate: number) {
-    // Mirror the read-side validation: without it a NaN/0/arbitrary number
-    // would drive playback for the whole session (rate 0 → Infinity timeout)
-    // and only be discarded on the next reload.
     if (!isValidPlaybackRate(rate)) {
       console.error(`audioPlaybackRate: ignoring unsupported rate ${rate}`);
       return;
     }
-    this._audioPlaybackRate = rate;
+    const key = this.playbackRateStorageKey;
+    this.lastSetPlaybackRate = { key, rate };
     try {
-      localStorage.setItem('audioPlaybackRate', String(rate));
-    } catch (e) {
-      // The preference still applies for this session even if persisting fails.
-      console.error('audioPlaybackRate: failed to persist', e);
+      localStorage.setItem(key, String(rate));
+    } catch (_e) {
+      // Not persisted; still applies for this session.
     }
   }
 

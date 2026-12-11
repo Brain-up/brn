@@ -364,7 +364,7 @@ module('Unit | Service | audio', function (hooks) {
 
   module('playback rate (speech speed)', function (hooks) {
     hooks.afterEach(function () {
-      localStorage.removeItem('audioPlaybackRate');
+      localStorage.removeItem('brn-audio-playback-rate');
     });
 
     function fakeBufferSource(durationSec) {
