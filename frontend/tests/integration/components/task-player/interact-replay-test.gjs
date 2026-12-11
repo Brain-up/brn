@@ -184,4 +184,35 @@ module('Integration | Component | task-player | repeat step stays replayable', f
 
     await stop(second);
   });
+
+  test('a task change restarts the sequence instead of queueing it behind the repeat step', async function (assert) {
+    // keepLatestTask queued the new run until the user left the repeat step,
+    // then replayed it (setMode(LISTEN)) and pulled them out of Solve.
+    const task = makeTask(['cat']);
+    await render(<template><CapturingTaskPlayer @task={{task}} /></template>);
+    const component = lastInstance;
+    const reached = (mode) =>
+      waitUntil(() => component.mode === mode, { timeout: 4000 }).then(
+        () => true,
+        () => false,
+      );
+
+    component.exerciseSequenceTask.perform().catch(() => {});
+    assert.true(await reached('interact'), 'first run reached the repeat step');
+
+    // onTaskChanged while the user is on the repeat step.
+    component.exerciseSequenceTask.perform().catch(() => {});
+    assert.true(await reached('listen'), 'the new run starts right away');
+    assert.true(await reached('interact'), 'and reaches the repeat step');
+
+    // The user moves on to Solve.
+    await component.setMode('task');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.strictEqual(component.mode, 'task', 'the user stays in Solve');
+
+    await component.exerciseSequenceTask.cancelAll();
+    await component.listenModeTask.cancelAll();
+    await component.interactModeTask.cancelAll();
+    await component.taskModeTask.cancelAll();
+  });
 });
