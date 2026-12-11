@@ -15,7 +15,9 @@ import { LinkTo } from '@ember/routing';
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import ModalDialog from 'ember-modal-dialog/components/modal-dialog';
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-import ExercisePlaybackHelp from 'brn/components/exercise-playback-help';
+import InstructionsTrigger from 'brn/components/instructions-trigger';
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+import ExerciseHelp from 'brn/components/exercise-help';
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import AnswerCorrectnessWidget from 'brn/components/answer-correctness-widget';
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -42,7 +44,6 @@ const tpl: TOC<Signature> = <template>
         {{didInsert @controller.startStatsTracking @model}}
         {{willDestroy @controller.stopStatsTracking @model}}
       >
-        <ExercisePlaybackHelp @triggerClass="fixed top-2 right-2 z-10" />
         <div class="fixed" id="modal-close-button">
           <LinkTo @route="group.series.subgroup" title={{t "navigation.come_back"}}>
             <svg
@@ -71,7 +72,19 @@ const tpl: TOC<Signature> = <template>
           (eq @controller.target.currentRouteName "group.series.subgroup.exercise.task")
         }}
           <div class="flex items-center justify-between">
-            <div class="sm:w-32 shrink-0 w-10"></div>
+            {{! Help sits on the left so it never covers the close × or the
+                timer/config controls on the right. }}
+            <div class="sm:w-32 shrink-0 w-11 flex items-center">
+              <InstructionsTrigger
+                @variant="icon"
+                @labelKey="exercise_help.trigger_aria"
+                @titleKey="exercise_help.title"
+                @pauseTraining={{true}}
+                data-test-exercise-help-trigger
+              >
+                <ExerciseHelp @mechanism={{@model.exerciseMechanism}} />
+              </InstructionsTrigger>
+            </div>
             <div class="sm:mr-4 flex-1 min-w-0 mr-2" id="progress-slot"></div>
             <div class="shrink-0" id="exercise-config-slot"></div>
             <div class="shrink-0" id="exercise-timer-slot"></div>

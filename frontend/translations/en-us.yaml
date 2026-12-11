@@ -21,7 +21,6 @@ ui:
 
 instructions:
   trigger_label: How to practise
-  trigger_aria: Open instructions — how to practise on the site
   title: How to practise on the site
   intro: "Here is a short overview of how a lesson works. It only takes a minute — and then everything will make sense."
   step_1:
@@ -36,9 +35,23 @@ instructions:
   step_4:
     heading: 4. Listen and answer
     body: "On the <strong>Solve</strong> step the speaker repeats the words and phrases in random order. As soon as you recognise one, tap the matching picture — if the answer is right, a green check appears in its corner and the speaker moves on.<br><br>If you did not catch it, press <strong>Listen one more time</strong> at the bottom of the screen. That is not a mistake — you are meant to use it.<br><br>When the task is finished, a results window appears. Press <strong>Continue</strong> — and the next task will open."
-  playback_title: How the three steps work
-  playback_body: "The <strong>Listen</strong> step starts by itself. <strong>Interact</strong> begins right after — tap the pictures to hear the words again. Start <strong>Solve</strong> yourself with the <strong>Solve</strong> button at the bottom, when you feel ready. Then listen to the speaker and tap the matching picture. If you did not catch a word, press <strong>Listen one more time</strong>."
   close: Got it
+
+exercise_help:
+  trigger_aria: How to do this task
+  title: How this task works
+  start: "Press the big <strong>▶</strong> button to start. First comes <strong>Listen</strong>: you will hear every option of the task in turn. Then <strong>Interact</strong> begins on its own: tap any option to hear it again, as many times as you like. When you have heard them all, the <strong>Solve</strong> button lights up — press it when you are ready."
+  solve:
+    pictures: "On <strong>Solve</strong> the speaker says a word or a sound plays. Tap the matching card. If you hear several words, tap them in the same order. A right answer is shown in green and the next one plays."
+    sequence: "On <strong>Solve</strong> you hear several words in a row. Tap the cards in the same order. If you tap a wrong one before the row is finished, press <strong>Clear</strong> and start the row again."
+    matrix: "On <strong>Solve</strong> you hear a whole phrase. Build it: in each column, tap the word you heard. When every column has a word, the phrase is checked and the next one plays."
+    signals: "There are no pictures here: each button is a tone, drawn as a wave. On <strong>Solve</strong> a tone plays — tap the button that sounds the same. The tones differ in pitch or in length."
+    prosody: "There are no pictures here: the buttons show the same phrase said in different ways, for example as a statement or as a question. On <strong>Solve</strong> listen to how the speaker says it and tap the matching version."
+    generic: "On <strong>Solve</strong> listen to the speaker and tap the answer that matches what you heard."
+  retry: "After a wrong answer the same audio plays again, so you can try once more. To hear it again at any time, press <strong>Listen one more time</strong> at the bottom."
+  next_tasks:
+    full: "When one part of the task is done, the next part starts again with <strong>Listen</strong> and <strong>Interact</strong>, and you press <strong>Solve</strong> again."
+    solve_only: "<strong>Listen</strong> and <strong>Interact</strong> run only at the start. The next parts of the task go straight to <strong>Solve</strong>."
 
 exercise_button:
   tooltip_available: Click to start this task
