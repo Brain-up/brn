@@ -1,11 +1,7 @@
 import { module, test } from 'qunit';
 
-// NOTE: behavioral coverage for the repeat-step replay fix (loop stays alive
-// after every word is heard; fresh-pass reset on re-entry) lives in
-// tests/integration/components/task-player/interact-replay-test.gjs, which
-// drives the REAL TaskPlayerComponent — Glimmer components cannot be
-// constructed manually in unit tests (the constructor asserts on the
-// manager-created args proxy).
+// The real interact loop is covered in
+// tests/integration/components/task-player/interact-replay-test.gjs.
 
 module('Unit | Component | task-player | heardWords tracking', function () {
   // Test the heardWords and allOptionsHeard logic by replicating the

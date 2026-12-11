@@ -115,12 +115,8 @@ export default class TaskPlayerComponent extends Component<TaskPlayerSignature> 
     }
   }
 
-  // Restartable on purpose: the interact loop below runs until the mode
-  // changes, so this task stays pending the whole time the user is on the
-  // repeat step. A task change (onTaskChanged) must CANCEL the in-flight
-  // instance — keepLatest would enqueue the new perform behind the pending
-  // one and replay it (setMode(LISTEN)) whenever the user later leaves the
-  // repeat step, yanking them out of Solve.
+  // Restartable: this stays pending while the user is on the repeat step, and
+  // keepLatest would replay a queued run (Listen) once they move to Solve.
   exerciseSequenceTask = restartableTask(async () => {
     try {
       await this.setMode(MODES.LISTEN);
@@ -128,12 +124,7 @@ export default class TaskPlayerComponent extends Component<TaskPlayerSignature> 
       return;
     }
     try {
-      // The interact loop no longer exits on its own once every word is heard
-      // (so words stay replayable). This await therefore stays pending until
-      // the user leaves the step — at which point setMode cancels the interact
-      // task and the catch below runs. That is intentional; nothing depends on
-      // this task resolving, and it is itself cancelled by the next perform
-      // (restartable) and on component teardown.
+      // Pending until the user leaves the repeat step.
       await this.setMode(MODES.INTERACT);
     } catch (_e) {
       // Interact was interrupted
@@ -284,10 +275,7 @@ export default class TaskPlayerComponent extends Component<TaskPlayerSignature> 
   interactModeTask = keepLatestTask(async () => {
     try {
       this.mode = MODES.INTERACT;
-      // Re-entering the repeat step after every word was already heard starts
-      // a fresh pass: clear the green "all heard" state so the user can go
-      // through the words again. Previously the only way to replay was to
-      // switch to the Listen tab and back.
+      // Re-entering a completed repeat step starts a fresh pass.
       if (this.allOptionsHeard) {
         this.heardWords = new Set();
       }
@@ -324,9 +312,7 @@ export default class TaskPlayerComponent extends Component<TaskPlayerSignature> 
           if (heard) {
             this.heardWords = new Set([...this.heardWords, playText]);
           }
-          // Intentionally keep looping once every word has been heard: the
-          // repeat step stays interactive so the user can replay any word as
-          // many times as they like. Moving on to "Solve" is done manually.
+          // Keep looping once all words are heard so any word can be replayed.
         }
         await timeout(250);
         this.activeWord = null;
@@ -400,11 +386,8 @@ export default class TaskPlayerComponent extends Component<TaskPlayerSignature> 
     if (isTesting()) {
       await this.setMode(MODES.TASK);
     } else {
-      // The sequence task is restartable: a task change cancels this instance,
-      // which rejects the awaited promise — a normal lifecycle event, not an
-      // error worth surfacing.
       await this.exerciseSequenceTask.perform().catch(() => {
-        // cancelled by a task change / teardown
+        // cancelled by a task change or teardown
       });
     }
   }

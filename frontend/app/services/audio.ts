@@ -384,8 +384,7 @@ export default class AudioService extends Service {
         return result;
       }
       if (item.source.buffer) {
-        // Only real audio buffers honour the playback-rate preference; tone /
-        // signal sources play at their natural rate.
+        // Tone sources are not buffer nodes and keep their natural rate.
         const effectiveRate =
           item.source instanceof AudioBufferSourceNode ? rate : 1;
         return result + toMilliseconds(item.source.buffer.duration) / effectiveRate;
@@ -448,24 +447,18 @@ export default class AudioService extends Service {
 
     const v = new SpeechSynthesisUtterance(txt);
     v.voice = voicesToPlay[0];
-    // SpeechSynthesis accepts a rate of 0.1–10; our presets sit well inside it.
     v.rate = rate;
     const p = new Promise((resolve) => {
       v.onend = resolve;
-      // A synthesis error ('not-allowed', 'interrupted', …) never fires
-      // onend; without this the awaiting playTask hangs forever, isBusy
-      // stays true and the whole exercise wedges with disabled buttons.
+      // Errors never fire onend; without this playTask would hang.
       v.onerror = resolve;
     });
     speechSynthesis.speak(v);
     return p;
   }
 
-  // Encoded-WAV cache for pitch-preserved playback, keyed by source URL.
-  // Decoded AudioBuffers are re-created on every play (only raw bytes are
-  // cached), so without this the O(samples) PCM encode would run on the main
-  // thread for every click of every word. Bounded; Map preserves insertion
-  // order, so eviction drops the oldest entry.
+  // Encoded WAVs by source URL, so replaying a word does not re-encode it.
+  // Bounded; Map keeps insertion order, so eviction drops the oldest.
   wavBlobCache = new Map<string, Blob>();
   static WAV_CACHE_LIMIT = 32;
 

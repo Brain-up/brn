@@ -131,10 +131,8 @@ export function createSource(
   };
 }
 
-// Encode a decoded AudioBuffer to a 16-bit PCM WAV Blob. Used to play a clip
-// through an <audio> element (which preserves pitch when playbackRate changes,
-// unlike a Web Audio AudioBufferSourceNode). WAV keeps it format-agnostic, so
-// we never hit the OGG/Safari decode issues the BufferLoader works around.
+// Encode a decoded AudioBuffer as a 16-bit PCM WAV Blob, which every browser's
+// <audio> element can decode (unlike OGG on Safari).
 export function audioBufferToWavBlob(buffer: AudioBuffer): Blob {
   const numChannels = buffer.numberOfChannels;
   const { sampleRate } = buffer;
