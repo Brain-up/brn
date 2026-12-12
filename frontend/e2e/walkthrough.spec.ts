@@ -2,8 +2,9 @@
  * Manual-flow walkthrough for the instructions-modal feature (#2891 /
  * issue #2885), walked in real Chrome against the dev server with the e2e
  * API mocks: header help dialog and exercise help dialog (initial focus,
- * ESC returning focus to the trigger, timer pausing while open), then a
- * full exercise through Listen / Interact / Solve to the stats screen.
+ * ESC returning focus to the trigger, timer pausing while open and surviving
+ * idle-watcher activity), a full exercise through Listen / Interact / Solve
+ * to the stats screen, and the header at 320px in both languages.
  *
  * Run with:
  *   npx playwright test walkthrough.spec.ts --config=playwright.walkthrough.config.ts
@@ -22,34 +23,22 @@
  *   answer is clickable, so "finish the task" is reachable under mocks.
  */
 import { test, expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { setupApiInterceptor } from './helpers/api-interceptor';
 import { seedAuth } from './helpers/auth';
 import { mockExerciseWithTasks } from './fixtures/api-mocks';
 
 const SHOTS = process.env.WALKTHROUGH_SHOTS ?? '/tmp/brn-walkthrough/2891';
 
-// Two adjustments to the stock fixture for this run:
-// 1. The fixture's correctAnswer words are not among the answer options, so a
-//    task could never be completed. Patch the correct answer to a clickable one.
-// 2. The fixture tasks lack the relationships a real backend returns for
-//    multi-task progression, so serve a single-task exercise: answering it
-//    correctly then reaches the real end-of-exercise state (correctness
-//    widget + stats).
-// The route is registered after setupApiInterceptor; the last-registered
-// route wins.
-function completableExercise(id: string) {
-  const mock = mockExerciseWithTasks(id) as {
-    data: { tasks: Array<{ correctAnswer: { word: string } }> };
-  };
-  mock.data.tasks = mock.data.tasks.slice(0, 1);
-  mock.data.tasks[0].correctAnswer.word = 'dog';
-  return mock;
+async function shot(page: Page, name: string) {
+  await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  console.log(`[shot] ${name}.png`);
 }
 
 // The app pauses the studying timer after 10s without user activity
 // (idle-js watcher). A walkthrough run is mostly waiting, so jiggle the
 // mouse between steps to keep the session active, like a real user would.
-async function keepActive(page) {
+async function keepActive(page: Page) {
   await page.mouse.move(20 + Math.random() * 60, 20 + Math.random() * 60);
 }
 
@@ -80,6 +69,20 @@ function makeBeepWav(): Buffer {
   header.write('data', 36);
   header.writeUInt32LE(data.length, 40);
   return Buffer.concat([header, data]);
+}
+
+// The fixture's correctAnswer words are not among the answer options, so a
+// task could never be completed; and the fixture tasks lack the relationships
+// a real backend returns for multi-task progression. Serve a single-task
+// exercise with a clickable correct answer instead. The route is registered
+// after setupApiInterceptor; the last-registered route wins.
+function completableExercise(id: string) {
+  const mock = mockExerciseWithTasks(id) as {
+    data: { tasks: Array<{ correctAnswer: { word: string } }> };
+  };
+  mock.data.tasks = mock.data.tasks.slice(0, 1);
+  mock.data.tasks[0].correctAnswer.word = 'dog';
+  return mock;
 }
 
 test.describe('instructions-modal walkthrough (#2891)', () => {
@@ -116,36 +119,29 @@ test.describe('instructions-modal walkthrough (#2891)', () => {
   test('header help, exercise help, timer pause, finish a task', async ({
     page,
   }) => {
-    const shot = async (name: string) => {
-      await page.screenshot({ path: `${SHOTS}/${name}.png` });
-      console.log(`[shot] ${name}.png`);
-    };
-
     // 1. Groups page: header with the instructions trigger and streak counter
     await page.goto('/groups', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(2_500);
-    await shot('01-groups-header');
+    await shot(page, '01-groups-header');
 
     // 2. Header help trigger opens the dialog
     const headerTrigger = page.locator('[data-test-instructions-trigger]').first();
     await expect(headerTrigger).toBeVisible({ timeout: 15_000 });
     await headerTrigger.click();
     await expect(page.locator('[data-test-instructions-dialog]')).toBeVisible();
-    await shot('02-header-help-dialog');
+    await shot(page, '02-header-help-dialog');
 
     const focusedOnOpen = await page.evaluate(
       () =>
-        document.activeElement?.getAttribute('data-test-instructions-dialog-close') !==
-          null
-        ? 'Got it button'
-        : (document.activeElement?.tagName ?? 'none'),
+        document.activeElement ===
+        document.querySelector('[data-test-instructions-dialog-close]'),
     );
-    console.log(`[info] focus after opening dialog: ${focusedOnOpen}`);
+    expect(focusedOnOpen, 'focus lands on the Got it button').toBe(true);
 
     // 3. Close via "Got it"
     await page.locator('[data-test-instructions-dialog-close]').click();
     await expect(page.locator('[data-test-instructions-dialog]')).toBeHidden();
-    await shot('03-header-dialog-closed');
+    await shot(page, '03-header-dialog-closed');
 
     // 4. Exercise page
     await page.goto('/groups/1/series/1/subgroup/1/exercise/1', {
@@ -155,56 +151,57 @@ test.describe('instructions-modal walkthrough (#2891)', () => {
       state: 'visible',
       timeout: 30_000,
     });
-    await shot('04-exercise-page');
+    await shot(page, '04-exercise-page');
 
     // 5. Start the task
     await page.click('[data-test-start-task-button]');
     await page.waitForSelector('[data-test-task-player]', { timeout: 30_000 });
     await keepActive(page);
     await page.waitForTimeout(1_500);
-    await shot('05-task-started');
+    await shot(page, '05-task-started');
 
-    // 6. Exercise help trigger (the ? button that replaced the close X)
+    // 6. Exercise help trigger (the ? button moved off the close X)
     const helpTrigger = page.locator('[data-test-exercise-help-trigger]');
     await expect(helpTrigger).toBeVisible({ timeout: 15_000 });
     await helpTrigger.click();
     await expect(page.locator('[data-test-instructions-dialog]')).toBeVisible();
-    await shot('06-exercise-help-dialog');
+    await shot(page, '06-exercise-help-dialog');
 
     // 7. Timer pauses while the dialog is open
     const timerValue = page.locator('[data-test-timer-display-value]');
-    const before = await timerValue.textContent();
+    const before = (await timerValue.textContent())?.trim();
     await page.waitForTimeout(3_000);
-    const during = await timerValue.textContent();
-    console.log(
-      `[info] timer with dialog open: "${before}" -> "${during}" (should be equal — paused)`,
-    );
-    await shot('07-dialog-open-timer-paused');
+    const during = (await timerValue.textContent())?.trim();
+    expect(during, 'timer stays paused while the dialog is open').toBe(before);
+    await shot(page, '07-dialog-open-timer-paused');
+
+    // 7b. The idle watcher's active path must not resume it either
+    for (let i = 0; i < 4; i++) {
+      await page.mouse.move(300 + i * 40, 300);
+      await page.waitForTimeout(200);
+    }
+    const afterActivity = (await timerValue.textContent())?.trim();
+    expect(
+      afterActivity,
+      'timer stays paused after idle-watcher activity with dialog open',
+    ).toBe(before);
 
     // 8. ESC closes the dialog and returns focus to the trigger
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-test-instructions-dialog]')).toBeHidden();
-    const focusAfterEsc = await page.evaluate(() => {
-      const el = document.activeElement;
-      return el?.getAttribute('data-test-exercise-help-trigger') !== null
-        ? 'exercise help trigger'
-        : (el?.tagName ?? 'none');
-    });
-    console.log(`[info] focus after ESC: ${focusAfterEsc}`);
-    await shot('08-after-esc');
+    const focusAfterEsc = await page.evaluate(
+      () => document.activeElement === document.querySelector('[data-test-exercise-help-trigger]'),
+    );
+    expect(focusAfterEsc, 'focus returns to the exercise help trigger').toBe(true);
+    await shot(page, '08-after-esc');
 
     // 9. Timer resumes after closing
     await page.waitForTimeout(3_000);
-    const after = await timerValue.textContent();
-    console.log(`[info] timer after resume: "${before}" -> ... -> "${after}"`);
+    const after = (await timerValue.textContent())?.trim();
+    expect(after, 'timer resumes after closing').not.toBe(before);
 
-    // 10. Solve step and finish the task. The WORDS mechanism asks for the
-    // shuffled words one by one and publishes the word it currently expects to
-    // document.body.dataset.correctAnswer (the app's own test hook), so click
-    // through them until the exercise completes.
-    // The step buttons carry an --active class; poll it to confirm the mode
-    // actually switched (with mocked TTS the first click can race the audio
-    // setup), retrying a couple of times if not.
+    // 10. Solve step and finish the task. The step buttons carry an --active
+    // class; poll it to confirm the mode actually switched.
     const solveBtn = page.getByRole('button', { name: 'Solve', exact: true });
     for (let attempt = 1; attempt <= 3; attempt++) {
       await solveBtn.click();
@@ -226,10 +223,11 @@ test.describe('instructions-modal walkthrough (#2891)', () => {
       if (switched) break;
       await keepActive(page);
     }
-    // A neutral click supplies the user gesture the audio context needs.
-    await page.mouse.click(640, 420);
+    // A keypress supplies the user gesture the audio context needs without
+    // risking a click on an answer option.
+    await page.keyboard.press('Shift');
     await page.waitForSelector('[data-test-task-answer]', { timeout: 30_000 });
-    await shot('09-solve');
+    await shot(page, '09-solve');
 
     for (let i = 0; i < 15; i++) {
       const expected = await page.evaluate(
@@ -281,7 +279,7 @@ test.describe('instructions-modal walkthrough (#2891)', () => {
     } catch {
       console.log('[info] correctness widget did not appear');
     }
-    await shot('10-answer-correct');
+    await shot(page, '10-answer-correct');
 
     // 11. End-of-exercise stats
     try {
@@ -292,11 +290,34 @@ test.describe('instructions-modal walkthrough (#2891)', () => {
     } catch {
       console.log('[info] exercise stats did not appear; shotting current state');
     }
-    await shot('11-exercise-stats');
+    await shot(page, '11-exercise-stats');
 
     if (consoleErrors.length) {
       console.log(`[info] console errors during run (${consoleErrors.length}):`);
       for (const e of consoleErrors.slice(0, 10)) console.log(`  - ${e}`);
     }
+  });
+
+  test('the header fits at 320px in both languages', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto('/groups', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(2_500);
+    await expect(
+      page.locator('[data-test-instructions-trigger]').first(),
+    ).toBeVisible();
+    const enOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth,
+    );
+    expect(enOverflow, 'no horizontal overflow at 320px (en-us)').toBeLessThanOrEqual(320);
+    await shot(page, '12-header-320-en');
+
+    await page.evaluate(() => localStorage.setItem('locale', 'ru-ru'));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(2_500);
+    const ruOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth,
+    );
+    expect(ruOverflow, 'no horizontal overflow at 320px (ru-ru)').toBeLessThanOrEqual(320);
+    await shot(page, '13-header-320-ru');
   });
 });
