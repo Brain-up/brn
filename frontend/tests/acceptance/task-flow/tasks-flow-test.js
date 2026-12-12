@@ -70,6 +70,23 @@ module('Acceptance | tasks flow', function (hooks) {
     assert.dom('[data-test-start-task-button]').doesNotExist();
   });
 
+  test('the Start click unlocks pitch-preserving audio inside the gesture', async function (assert) {
+    await pageObject.goToFirstTask();
+    const audio = this.owner.lookup('service:audio');
+    let unlockedSync = false;
+    // unlockPitchAudio is an @action (a prototype accessor), so shadow it.
+    Object.defineProperty(audio, 'unlockPitchAudio', {
+      configurable: true,
+      value: () => {
+        unlockedSync = true;
+      },
+    });
+
+    document.querySelector('[data-test-start-task-button]').click();
+    assert.true(unlockedSync, 'called synchronously from the click handler');
+    await settled();
+  });
+
   test('goest to next task after a right answer picture', async function (assert) {
     await pageObject.goToFirstTask();
 

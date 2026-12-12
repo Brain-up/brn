@@ -47,6 +47,7 @@ export default class AudioPlayerComponent extends Component<AudioPlayerSignature
   }
 
   @action playAudio() {
+    this.audio.unlockPitchAudio();
     this.audio.startPlayTask();
     this.stats.addEvent(StatEvents.Repeat);
   }

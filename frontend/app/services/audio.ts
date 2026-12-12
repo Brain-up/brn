@@ -16,6 +16,7 @@ import {
   createNoizeBuffer,
   loadAudioFiles,
   createAudioContext,
+  audioBufferToWavBlob,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   toSeconds,
   toMilliseconds,
@@ -34,10 +35,26 @@ import type { Signal as SignalModel } from 'brn/schemas/signal';
 import Intl from 'ember-intl/services/intl';
 import { PolySynth, Synth, SynthOptions } from 'tone';
 import UserDataService from './user-data';
+import StudyConfigService from './study-config';
 import StudyingTimerService from './studying-timer';
 import type { Exercise } from 'brn/schemas/exercise';
 
 type ISourceCollection = (ISource | IToneSource | null)[];
+
+// How a pitch-preserving clip finished. 'stopped' is our own stop/cancel;
+// 'interrupted' is an outside pause (headphones unplugged, a phone call);
+// 'blocked' / 'failed' mean it never played and the caller should fall back.
+export type PitchPlaybackResult =
+  | 'ended'
+  | 'stopped'
+  | 'interrupted'
+  | 'blocked'
+  | 'failed';
+
+// 1 ms of 8 kHz mono silence, used to unlock the <audio> element.
+const SILENT_WAV =
+  'data:audio/wav;base64,UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YRAAAAAAAAAAAAAAAAAAAAAAAAAA';
+
 export interface IToneSource {
   source: {
     instance: PolySynth<Synth<SynthOptions>>;
@@ -54,10 +71,21 @@ export default class AudioService extends Service {
   @service('intl') declare intl: Intl;
   @service('user-data') declare userData: UserDataService;
   @service('studying-timer') declare studyingTimer: StudyingTimerService;
+  @service('study-config') declare studyConfig: StudyConfigService;
   context!: AudioContext;
+
+  // The stored preference applies only to exercise types that offer the
+  // control; a hidden-but-stored rate must not slow anything else down.
+  get playbackRate(): number {
+    return this.studyConfig.allowSpeechRate
+      ? this.userData.audioPlaybackRate
+      : 1;
+  }
 
   willDestroy(): void {
     super.willDestroy();
+    this.stopPitchAudio();
+    this.pitchAudio = null;
     if (this.context && this.context.state !== 'closed') {
       this.context.close();
     }
@@ -72,6 +100,15 @@ export default class AudioService extends Service {
   totalDuration = 0;
   noiseNode!: ISource | null;
   sources!: ISourceCollection;
+  // One <audio> element for pitch-preserving playback, reused for every clip.
+  // WebKit lets an element play outside a user gesture only after it was
+  // played inside one, so unlockPitchAudio() primes it from the Start click.
+  pitchAudio: HTMLAudioElement | null = null;
+  pitchPlayback: { finish: (result: PitchPlaybackResult) => void } | null =
+    null;
+  // Set when the browser refused to play; later clips go straight to the
+  // Web Audio fallback until the next unlock instead of retrying each word.
+  pitchAudioBlocked = false;
   noiseTaskInstance!: TaskInstance<void>;
   @tracked isPlaying = false;
   @tracked isProcessing = false;
@@ -218,17 +255,18 @@ export default class AudioService extends Service {
     }
   }
 
+  // Resolves false only when playback was interrupted from outside (e.g. a
+  // system pause); our own stop/cancel still counts as finished.
   @action
-  async playAudio() {
+  async playAudio(): Promise<boolean> {
     this.studyingTimer.resetIdle();
     try {
-      if (!isTesting()) {
-        await this.playTask.perform();
-      } else {
-        await this.fakePlayTask.perform();
-      }
+      const completed = !isTesting()
+        ? await this.playTask.perform()
+        : await this.fakePlayTask.perform();
+      return completed !== false;
     } catch (_e) {
-      // EOL
+      return true;
     }
   }
 
@@ -340,13 +378,16 @@ export default class AudioService extends Service {
     return results;
   }
 
-  calcDurationForSources(sources: ISourceCollection) {
+  calcDurationForSources(sources: ISourceCollection, rate = 1) {
     return sources.reduce((result, item) => {
       if (item === null) {
         return result;
       }
       if (item.source.buffer) {
-        return result + toMilliseconds(item.source.buffer.duration);
+        // Tone sources are not buffer nodes and keep their natural rate.
+        const effectiveRate =
+          item.source instanceof AudioBufferSourceNode ? rate : 1;
+        return result + toMilliseconds(item.source.buffer.duration) / effectiveRate;
       } else {
         return result;
       }
@@ -394,7 +435,8 @@ export default class AudioService extends Service {
     }
   });
 
-  nativePlayText(txt: string) {
+  // playTask passes its own snapshot so one pass uses a single rate.
+  nativePlayText(txt: string, rate = this.playbackRate) {
     const lang = this.userData.activeLocale;
     const voices = speechSynthesis.getVoices().filter((e) => e.lang.toLowerCase() === lang);
     const voicesToPlay: SpeechSynthesisVoice[] = [
@@ -405,11 +447,179 @@ export default class AudioService extends Service {
 
     const v = new SpeechSynthesisUtterance(txt);
     v.voice = voicesToPlay[0];
+    v.rate = rate;
     const p = new Promise((resolve) => {
       v.onend = resolve;
+      // Errors never fire onend; without this playTask would hang.
+      v.onerror = resolve;
     });
     speechSynthesis.speak(v);
     return p;
+  }
+
+  // Encoded WAVs by source URL, so replaying a word does not re-encode it.
+  // Bounded; Map keeps insertion order, so eviction drops the oldest.
+  wavBlobCache = new Map<string, Blob>();
+  static WAV_CACHE_LIMIT = 32;
+
+  wavBlobFor(buffer: AudioBuffer, cacheKey?: string): Blob {
+    if (!cacheKey) {
+      return audioBufferToWavBlob(buffer);
+    }
+    const cached = this.wavBlobCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+    const blob = audioBufferToWavBlob(buffer);
+    if (this.wavBlobCache.size >= AudioService.WAV_CACHE_LIMIT) {
+      const oldest = this.wavBlobCache.keys().next().value;
+      if (oldest !== undefined) {
+        this.wavBlobCache.delete(oldest);
+      }
+    }
+    this.wavBlobCache.set(cacheKey, blob);
+    return blob;
+  }
+
+  ensurePitchAudio(): HTMLAudioElement {
+    if (!this.pitchAudio) {
+      const el = new Audio();
+      el.preload = 'auto';
+      // Time-stretch instead of pitch-shift; prefixed flags for older engines.
+      el.preservesPitch = true;
+      const legacyEl = el as unknown as {
+        mozPreservesPitch?: boolean;
+        webkitPreservesPitch?: boolean;
+      };
+      legacyEl.mozPreservesPitch = true;
+      legacyEl.webkitPreservesPitch = true;
+      this.pitchAudio = el;
+    }
+    return this.pitchAudio;
+  }
+
+  // Call synchronously from a click handler: plays silence on the shared
+  // element so later clips may start without a gesture, and resumes a
+  // suspended AudioContext (background noise) while the gesture is active.
+  @action
+  unlockPitchAudio() {
+    this.pitchAudioBlocked = false;
+    if (this.context?.state === 'suspended' && !isTesting()) {
+      this.context.resume().catch(() => {
+        // resumed again before each clip in playTask
+      });
+    }
+    if (this.pitchPlayback) {
+      return; // already playing a clip, so already unlocked
+    }
+    const el = this.ensurePitchAudio();
+    el.src = SILENT_WAV;
+    el.play().catch(() => {
+      // Still locked; playback falls back to Web Audio.
+    });
+  }
+
+  stopPitchAudio() {
+    const playback = this.pitchPlayback;
+    if (!playback) {
+      return;
+    }
+    this.pitchPlayback = null;
+    // Settle first, so the 'pause' event below is not taken as an interruption.
+    playback.finish('stopped');
+    try {
+      this.pitchAudio?.pause();
+    } catch (_e) {
+      // nothing to stop
+    }
+  }
+
+  // Play a decoded clip at `rate` with its natural pitch through the shared
+  // <audio> element (AudioBufferSourceNode.playbackRate would pitch-shift).
+  // The buffer is re-encoded to WAV so any browser can decode it.
+  async playBufferAtRate(
+    buffer: AudioBuffer,
+    rate: number,
+    cacheKey?: string,
+  ): Promise<PitchPlaybackResult> {
+    if (this.pitchAudioBlocked) {
+      return 'blocked';
+    }
+    this.stopPitchAudio();
+    const el = this.ensurePitchAudio();
+    const url = URL.createObjectURL(this.wavBlobFor(buffer, cacheKey));
+
+    let settled = false;
+    let resolveDone!: (result: PitchPlaybackResult) => void;
+    const done = new Promise<PitchPlaybackResult>((resolve) => {
+      resolveDone = resolve;
+    });
+    const finish = (result: PitchPlaybackResult) => {
+      if (!settled) {
+        settled = true;
+        resolveDone(result);
+      }
+    };
+    const playback = { finish };
+    this.pitchPlayback = playback;
+
+    // Guards drop events left over from the previous clip on this element.
+    const onEnded = () => {
+      if (el.ended) {
+        finish('ended');
+      }
+    };
+    const onPause = () => {
+      if (el.paused) {
+        finish(el.ended ? 'ended' : 'interrupted');
+      }
+    };
+    const onError = () => finish('failed');
+    el.addEventListener('ended', onEnded);
+    el.addEventListener('pause', onPause);
+    el.addEventListener('error', onError);
+
+    let safetyTimer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      el.src = url;
+      // Loading resets playbackRate to defaultPlaybackRate (Safari), so set both.
+      el.defaultPlaybackRate = rate;
+      el.playbackRate = rate;
+      el.play().then(
+        () => {
+          if (!settled) {
+            // Backstop for a missing 'ended'; +1s mirrors the buffer path.
+            const safety = toMilliseconds(buffer.duration) / rate + 1000;
+            safetyTimer = setTimeout(() => finish('ended'), safety);
+          }
+        },
+        (e: unknown) => {
+          const name = (e as DOMException | null)?.name;
+          if (name === 'NotAllowedError') {
+            // Autoplay policy: expected on gesture-strict browsers.
+            this.pitchAudioBlocked = true;
+            finish('blocked');
+          } else if (name === 'AbortError') {
+            // Our own stops settle before pausing, so this one came from outside.
+            finish('interrupted');
+          } else {
+            console.error('pitch-preserving audio playback failed', e);
+            finish('failed');
+          }
+        },
+      );
+      return await done;
+    } finally {
+      clearTimeout(safetyTimer);
+      el.removeEventListener('ended', onEnded);
+      el.removeEventListener('pause', onPause);
+      el.removeEventListener('error', onError);
+      if (this.pitchPlayback === playback) {
+        this.pitchPlayback = null;
+        el.pause();
+      }
+      URL.revokeObjectURL(url);
+    }
   }
 
   playTask = keepLatestTask({ maxConcurrency: 1 }, async (noizeSeconds = 0) => {
@@ -418,10 +628,12 @@ export default class AudioService extends Service {
     if (hasNoize) {
       noizeSeconds = 0.3;
     }
+    let completed = true;
     try {
+      const playbackRate = this.playbackRate;
       this.sources = await this.createSources(this.context, this.buffers || []);
       this.totalDuration =
-        this.calcDurationForSources(this.sources) +
+        this.calcDurationForSources(this.sources, playbackRate) +
         toMilliseconds(noizeSeconds);
       this.isPlaying = true;
       this.trackProgress.perform();
@@ -446,12 +658,41 @@ export default class AudioService extends Service {
             if (this.context.state === 'suspended' && !isTesting()) {
               await this.context.resume();
             }
-            const duration = toMilliseconds(item.source.buffer.duration);
+            const rawSource = item.source as unknown;
+            // At a non-default speed, real audio buffers go through the
+            // pitch-preserving <audio> path; tone sources keep their rate.
+            let sourceRate = 1;
+            if (
+              rawSource instanceof AudioBufferSourceNode &&
+              playbackRate !== 1 &&
+              rawSource.buffer
+            ) {
+              const element = this.audioElements[index];
+              const result = await this.playBufferAtRate(
+                rawSource.buffer,
+                playbackRate,
+                typeof element === 'string' ? element : undefined,
+              );
+              if (result !== 'blocked' && result !== 'failed') {
+                // The pre-built Web Audio nodes for this clip were bypassed.
+                (item as ISource).gainNode.disconnect();
+                if (result === 'interrupted') {
+                  completed = false;
+                  break;
+                }
+                continue;
+              }
+              // Never started: fall back to Web Audio at the same rate.
+              // Pitch-shifted, but audible.
+              sourceRate = playbackRate;
+              rawSource.playbackRate.value = playbackRate;
+            }
+            const duration =
+              toMilliseconds(item.source.buffer.duration) / sourceRate;
             // Prefer onended over wall-clock timeout: setTimeout keeps
             // ticking when the context suspends mid-clip, so a timer-only
             // loop would advance over silent words instead of waiting
             // for real playback to finish.
-            const rawSource = item.source as unknown;
             const ended = rawSource instanceof AudioBufferSourceNode
               ? new Promise<void>((resolve) => {
                   rawSource.onended = () => resolve();
@@ -485,7 +726,7 @@ export default class AudioService extends Service {
               this.audioElements[index] as string,
             ).searchParams.get('text');
             if (text) {
-              await this.nativePlayText(text);
+              await this.nativePlayText(text, playbackRate);
             } else {
               // wrong url;
             }
@@ -506,11 +747,14 @@ export default class AudioService extends Service {
       startedSources.forEach(({ source }) => {
         source.stop(0);
       });
+      // On cancellation this task unwinds before the awaited clip does.
+      this.stopPitchAudio();
       if (!this.isDestroyed && !this.isDestroying) {
         this.isPlaying = false;
         this.totalDuration = 0;
       }
     }
+    return completed;
   });
 
   fakePlayTask = enqueueTask(async () => {

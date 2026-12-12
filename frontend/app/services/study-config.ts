@@ -5,6 +5,7 @@ import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { getOwner } from '@ember/application';
 import type { TaskBase as Task } from 'brn/schemas/task';
+import { ExerciseMechanism } from 'brn/utils/exercise-types';
 
 export default class StudyConfigService extends Service {
     @tracked
@@ -20,6 +21,16 @@ export default class StudyConfigService extends Service {
 
     get showImageToggler() {
       return this.allowImagesInTask;
+    }
+
+    // Speech speed is offered (and applied) only where the audio is spoken
+    // words; phoneme pairs, prosody, sounds and signals keep their timing.
+    get allowSpeechRate(): boolean {
+      const mechanism = this.task?.exerciseMechanism;
+      return (
+        mechanism === ExerciseMechanism.WORDS ||
+        mechanism === ExerciseMechanism.MATRIX
+      );
     }
 
     get showImages() {

@@ -3,7 +3,7 @@ import Component from '@glimmer/component';
 import { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
-import { timeout, keepLatestTask, TaskInstance } from 'ember-concurrency';
+import { timeout, keepLatestTask, restartableTask, TaskInstance } from 'ember-concurrency';
 import { MODES, type Mode } from 'brn/utils/task-modes';
 import { isTesting } from '@embroider/macros';
 import StatsService, { StatEvents } from 'brn/services/stats';
@@ -115,13 +115,16 @@ export default class TaskPlayerComponent extends Component<TaskPlayerSignature> 
     }
   }
 
-  exerciseSequenceTask = keepLatestTask(async () => {
+  // Restartable: this stays pending while the user is on the repeat step, and
+  // keepLatest would replay a queued run (Listen) once they move to Solve.
+  exerciseSequenceTask = restartableTask(async () => {
     try {
       await this.setMode(MODES.LISTEN);
     } catch (_e) {
       return;
     }
     try {
+      // Pending until the user leaves the repeat step.
       await this.setMode(MODES.INTERACT);
     } catch (_e) {
       // Interact was interrupted
@@ -236,7 +239,14 @@ export default class TaskPlayerComponent extends Component<TaskPlayerSignature> 
           ]);
         }
 
-        await this.audio.playAudio();
+        const heard = await this.audio.playAudio();
+        // An outside interruption (headphones unplugged, phone call) means
+        // the clip did not play; stop walking the playlist instead of
+        // silently advancing through words nobody could hear. The user
+        // can press Listen again once the device is back.
+        if (!heard) {
+          return;
+        }
         await this.waitWhilePaused();
         await timeout(1500);
         this.activeWord = null;
@@ -272,6 +282,10 @@ export default class TaskPlayerComponent extends Component<TaskPlayerSignature> 
   interactModeTask = keepLatestTask(async () => {
     try {
       this.mode = MODES.INTERACT;
+      // Re-entering a completed repeat step starts a fresh pass.
+      if (this.allOptionsHeard) {
+        this.heardWords = new Set();
+      }
       while (this.mode === MODES.INTERACT) {
         if (this.studyingTimer.isPaused) {
           await timeout(200);
@@ -284,8 +298,8 @@ export default class TaskPlayerComponent extends Component<TaskPlayerSignature> 
           const option = this.args.task.normalizedAnswerOptions.find(
             ({ word }: any) => word === playText,
           );
+          let heard = true;
           if (option) {
-
             if (typeof option.audioFileUrl === 'object' && option.audioFileUrl !== null) {
               await this.audio.setAudioElements([option.audioFileUrl]);
             } else {
@@ -299,13 +313,13 @@ export default class TaskPlayerComponent extends Component<TaskPlayerSignature> 
               ]);
             }
 
-            await this.audio.playAudio();
+            // An outside interruption (headphones unplugged) is not "heard".
+            heard = await this.audio.playAudio();
           }
-          this.heardWords = new Set([...this.heardWords, playText]);
-          if (this.allOptionsHeard) {
-            await timeout(500);
-            return;
+          if (heard) {
+            this.heardWords = new Set([...this.heardWords, playText]);
           }
+          // Keep looping once all words are heard so any word can be replayed.
         }
         await timeout(250);
         this.activeWord = null;
@@ -370,6 +384,8 @@ export default class TaskPlayerComponent extends Component<TaskPlayerSignature> 
 
   @action
   async startTask() {
+    // Must stay synchronous at the top: it needs the click's user gesture.
+    this.audio.unlockPitchAudio();
     this.heardWords = new Set();
     this.justEnteredTask = false;
     this.maybeStartExercise();
@@ -377,7 +393,9 @@ export default class TaskPlayerComponent extends Component<TaskPlayerSignature> 
     if (isTesting()) {
       await this.setMode(MODES.TASK);
     } else {
-      await this.exerciseSequenceTask.perform();
+      await this.exerciseSequenceTask.perform().catch(() => {
+        // cancelled by a task change or teardown
+      });
     }
   }
 
