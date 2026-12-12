@@ -25,6 +25,10 @@ export default class StudyingTimerService extends Service {
   countedSeconds = 0;
   @tracked
   isPaused = false;
+  // A hold (e.g. the instructions dialog being open) keeps the timer paused
+  // against the idle watcher's resume paths: onActive/onShow relaunch the
+  // started timer, which would otherwise resume it behind an open dialog.
+  pauseHold = false;
   @tracked
   timerInstance: TimerInstance | null = null;
   get isStarted() {
@@ -65,6 +69,24 @@ export default class StudyingTimerService extends Service {
     this.isPaused = false;
   }
   @action
+  beginHold() {
+    this.pauseHold = true;
+  }
+  @action
+  endHold() {
+    this.pauseHold = false;
+  }
+  @action
+  onWatcherActive() {
+    // The idle watcher calls this when the user becomes active or the tab is
+    // shown again; it relaunches the started timer, which resumes it. A hold
+    // must survive those paths, so the relaunch is skipped while held.
+    if (this.pauseHold) {
+      return;
+    }
+    this.timerInstance?.relaunchStartedTimer();
+  }
+  @action
   maybeIdlePause() {
     // resetIdle() (invoked on every playAudio) is the primary mechanism that
     // keeps the watcher from firing mid-sequence. This guard is a defensive
@@ -103,13 +125,13 @@ export default class StudyingTimerService extends Service {
         player.maybeIdlePause();
       },
       onActive() {
-        timerInstance.relaunchStartedTimer();
+        player.onWatcherActive();
       },
       onHide() {
         player.pause();
       },
       onShow() {
-        timerInstance.relaunchStartedTimer();
+        player.onWatcherActive();
       },
     });
     this.idleWatcher.start();

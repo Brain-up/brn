@@ -70,6 +70,53 @@ module('Acceptance | tasks flow', function (hooks) {
     assert.dom('[data-test-start-task-button]').doesNotExist();
   });
 
+  test('mounts the exercise help trigger next to the progress bar, clear of the close button', async function (assert) {
+    await pageObject.goToFirstTask();
+
+    assert.dom('[data-test-exercise-help-trigger]').exists();
+    assert
+      .dom('[data-test-exercise-help-trigger]')
+      .hasAttribute('aria-label', /\S/, 'has a non-empty accessible name');
+
+    const help = document
+      .querySelector('[data-test-exercise-help-trigger]')
+      .getBoundingClientRect();
+    const closeX = document
+      .querySelector('#modal-close-button')
+      .getBoundingClientRect();
+    const overlaps =
+      help.left < closeX.right &&
+      help.right > closeX.left &&
+      help.top < closeX.bottom &&
+      help.bottom > closeX.top;
+    assert.false(overlaps, 'help button does not overlap the close button');
+
+    await click('[data-test-exercise-help-trigger]');
+
+    assert.dom('[data-test-instructions-dialog]').exists();
+    assert
+      .dom('[data-test-exercise-help]')
+      .hasAttribute('data-test-exercise-help-group', 'pictures', 'WORDS exercise gets the picture help');
+
+    await click('[data-test-instructions-dialog-close]');
+    assert.dom('[data-test-instructions-dialog]').doesNotExist();
+  });
+
+  test('opening the exercise help pauses the training and closing it resumes', async function (assert) {
+    await pageObject.goToFirstTask();
+    await pageObject.startTask();
+
+    const timer = this.owner.lookup('service:studying-timer');
+    assert.false(timer.isPaused, 'running after start');
+
+    await click('[data-test-exercise-help-trigger]');
+    assert.true(timer.isPaused, 'paused while help is open');
+    assert.dom('[data-test-timer-wrapper]').hasAttribute('data-test-timer-is-paused');
+
+    await click('[data-test-instructions-dialog-close]');
+    assert.false(timer.isPaused, 'resumed after closing help');
+  });
+
   test('goest to next task after a right answer picture', async function (assert) {
     await pageObject.goToFirstTask();
 

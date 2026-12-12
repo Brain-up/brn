@@ -2,8 +2,8 @@ import './index.css';
 import Component from '@glimmer/component';
 import type { Exercise } from 'brn/schemas/exercise';
 import { LinkTo } from '@ember/routing';
+import { guidFor } from '@ember/object/internals';
 
-import { concat } from '@ember/helper';
 import { t } from 'ember-intl';
 import UiIconCheck from 'brn/components/ui/icon/check';
 
@@ -56,6 +56,16 @@ export default class UiExerciseButtonComponent extends Component<UiExerciseButto
     return !this.args.isAvailable;
   }
 
+  // `title` is not shown on touch devices and screen readers announce it
+  // unreliably, so the locked reason is also exposed via aria-describedby.
+  reasonId = `${guidFor(this)}-reason`;
+
+  get tooltipKey(): string {
+    return this.args.isAvailable
+      ? 'exercise_button.tooltip_available'
+      : 'exercise_button.tooltip_locked';
+  }
+
   get titleClasses() {
     if (this.mode === 'locked') {
       return 'c-exercise-button__title c-exercise-button__title-locked';
@@ -71,9 +81,10 @@ export default class UiExerciseButtonComponent extends Component<UiExerciseButto
     <LinkTo
       class="c-exercise-button {{this.classes}}"
       aria-disabled={{unless @isAvailable "true"}}
+      aria-describedby={{if this.isLocked this.reasonId}}
       @route="group.series.subgroup.exercise"
       @model={{@exercise.id}}
-      title={{concat (t "task_link.exercise") " " @exercise.level}}
+      title={{t this.tooltipKey}}
       ...attributes
     >
       <div class={{this.titleClasses}}>
@@ -87,6 +98,18 @@ export default class UiExerciseButtonComponent extends Component<UiExerciseButto
           @isActive={{this.isActive}}
         />
       </div>
+      {{#if this.isLocked}}
+        {{! aria-hidden keeps it out of the link's name; aria-describedby
+            still reads hidden elements. }}
+        <span
+          id={{this.reasonId}}
+          data-test-exercise-button-locked-reason
+          class="sr-only"
+          aria-hidden="true"
+        >
+          {{t "exercise_button.tooltip_locked"}}
+        </span>
+      {{/if}}
     </LinkTo>
   </template>
 }
