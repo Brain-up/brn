@@ -239,7 +239,14 @@ export default class TaskPlayerComponent extends Component<TaskPlayerSignature> 
           ]);
         }
 
-        await this.audio.playAudio();
+        const heard = await this.audio.playAudio();
+        // An outside interruption (headphones unplugged, phone call) means
+        // the clip did not play; stop walking the playlist instead of
+        // silently advancing through words nobody could hear. The user
+        // can press Listen again once the device is back.
+        if (!heard) {
+          return;
+        }
         await this.waitWhilePaused();
         await timeout(1500);
         this.activeWord = null;

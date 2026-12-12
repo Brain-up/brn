@@ -8,10 +8,11 @@ import { action } from '@ember/object';
 
 // Selectable speech-playback multipliers, slowest → fastest, relative to the
 // speed the audio arrives at. 1 leaves it unchanged.
-// The backend already adapts TTS speed per user (0.65–1.2×, see
-// UserAnalyticsServiceImpl.setSpeedForUser) and the client cannot see which
-// speed it chose, so the range stays narrow: the combined speed then stays
-// within roughly 0.5–1.5× (0.75 × 0.65 ≈ 0.49, 1.25 × 1.2 = 1.5).
+// The backend already adapts TTS speed per user (0.8–1.2×, see
+// UserAnalyticsServiceImpl.setSpeedForUser: slow 0.8, normal 1, fast 1.2)
+// and the client cannot see which speed it chose, so the range stays narrow:
+// the combined speed then stays within roughly 0.6–1.5×
+// (0.75 × 0.8 = 0.6, 1.25 × 1.2 = 1.5).
 export const AUDIO_PLAYBACK_RATES = [0.75, 1, 1.25] as const;
 const DEFAULT_AUDIO_PLAYBACK_RATE = 1;
 const PLAYBACK_RATE_STORAGE_KEY = 'brn-audio-playback-rate';
