@@ -2,6 +2,9 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
+  // The manual-flow walkthrough runs against its own config
+  // (playwright.walkthrough.config.ts); keep it out of the visual suite.
+  testIgnore: ['**/walkthrough.spec.ts'],
   outputDir: './e2e/test-results',
   snapshotPathTemplate: '{testDir}/__screenshots__/{projectName}/{testFilePath}/{arg}{ext}',
 
