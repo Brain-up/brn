@@ -1,10 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Throwaway config for the manual-flow walkthrough of #2927 (speech speed).
-// Uses the system Chrome and writes screenshots to /tmp/brn-walkthrough/2927/.
-// Not part of the PR — safe to delete.
+// Config for the manual-flow walkthrough of #2927 (speech speed).
+// Uses the system Chrome and writes screenshots to $WALKTHROUGH_SHOTS
+// (default /tmp/brn-walkthrough/2927). The walkthrough is excluded from the
+// visual suite (see testIgnore in playwright.config.ts).
 export default defineConfig({
   testDir: './e2e',
+  // Only the walkthrough spec: running this config without a file filter
+  // must not pick up the visual specs and run them headfully.
+  testMatch: ['**/walkthrough.spec.ts'],
   outputDir: './e2e/walkthrough-results',
   fullyParallel: false,
   workers: 1,
@@ -35,6 +39,6 @@ export default defineConfig({
     command: 'npx vite --port 4200',
     port: 4200,
     timeout: 180_000,
-    reuseExistingServer: false,
+    reuseExistingServer: !process.env.CI,
   },
 });

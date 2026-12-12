@@ -1,8 +1,8 @@
 /**
  * Manual-flow walkthrough for the speech-speed feature (#2927), walked in
- * real Chrome against the dev server with the e2e API mocks:
- * open an exercise, change the speech speed, step through Listen /
- * Interact / Solve, answer the task and reach the end-of-exercise stats.
+ * real Chrome against the dev server with the e2e API mocks: open an
+ * exercise, change the speech speed, step through Listen / Interact / Solve,
+ * answer the task and reach the end-of-exercise stats.
  *
  * Run with:
  *   npx playwright test walkthrough.spec.ts --config=playwright.walkthrough.config.ts
@@ -21,34 +21,22 @@
  *   answer is clickable, so "finish the task" is reachable under mocks.
  */
 import { test, expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { setupApiInterceptor } from './helpers/api-interceptor';
 import { seedAuth } from './helpers/auth';
 import { mockExerciseWithTasks } from './fixtures/api-mocks';
 
 const SHOTS = process.env.WALKTHROUGH_SHOTS ?? '/tmp/brn-walkthrough/2927';
 
-// Two adjustments to the stock fixture for this run:
-// 1. The fixture's correctAnswer words are not among the answer options, so a
-//    task could never be completed. Patch the correct answer to a clickable one.
-// 2. The fixture tasks lack the relationships a real backend returns for
-//    multi-task progression, so serve a single-task exercise: answering it
-//    correctly then reaches the real end-of-exercise state (correctness
-//    widget + stats).
-// The route is registered after setupApiInterceptor; the last-registered
-// route wins.
-function completableExercise(id: string) {
-  const mock = mockExerciseWithTasks(id) as {
-    data: { tasks: Array<{ correctAnswer: { word: string } }> };
-  };
-  mock.data.tasks = mock.data.tasks.slice(0, 1);
-  mock.data.tasks[0].correctAnswer.word = 'dog';
-  return mock;
+async function shot(page: Page, name: string) {
+  await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  console.log(`[shot] ${name}.png`);
 }
 
 // The app pauses the studying timer after 10s without user activity
 // (idle-js watcher). A walkthrough run is mostly waiting, so jiggle the
 // mouse between steps to keep the session active, like a real user would.
-async function keepActive(page) {
+async function keepActive(page: Page) {
   await page.mouse.move(20 + Math.random() * 60, 20 + Math.random() * 60);
 }
 
@@ -79,6 +67,20 @@ function makeBeepWav(): Buffer {
   header.write('data', 36);
   header.writeUInt32LE(data.length, 40);
   return Buffer.concat([header, data]);
+}
+
+// The fixture's correctAnswer words are not among the answer options, so a
+// task could never be completed; and the fixture tasks lack the relationships
+// a real backend returns for multi-task progression. Serve a single-task
+// exercise with a clickable correct answer instead. The route is registered
+// after setupApiInterceptor; the last-registered route wins.
+function completableExercise(id: string) {
+  const mock = mockExerciseWithTasks(id) as {
+    data: { tasks: Array<{ correctAnswer: { word: string } }> };
+  };
+  mock.data.tasks = mock.data.tasks.slice(0, 1);
+  mock.data.tasks[0].correctAnswer.word = 'dog';
+  return mock;
 }
 
 test.describe('speech-speed walkthrough (#2927)', () => {
@@ -115,11 +117,6 @@ test.describe('speech-speed walkthrough (#2927)', () => {
   test('open exercise, change speed, Listen/Repeat/Solve, finish the task', async ({
     page,
   }) => {
-    const shot = async (name: string) => {
-      await page.screenshot({ path: `${SHOTS}/${name}.png` });
-      console.log(`[shot] ${name}.png`);
-    };
-
     // 1. Open the exercise (auth is seeded, same as the project's e2e suite)
     await page.goto('/groups/1/series/1/subgroup/1/exercise/1', {
       waitUntil: 'domcontentloaded',
@@ -128,34 +125,42 @@ test.describe('speech-speed walkthrough (#2927)', () => {
       state: 'visible',
       timeout: 30_000,
     });
-    await shot('01-exercise-page');
+    await shot(page, '01-exercise-page');
 
     // 2. Start the task
     await page.click('[data-test-start-task-button]');
     await page.waitForSelector('[data-test-task-player]', { timeout: 30_000 });
     await keepActive(page);
     await page.waitForTimeout(1_500);
-    await shot('02-task-started');
+    await shot(page, '02-task-started');
 
-    // 3. Speech speed selector
+    // 3. Speech speed selector: the three rates, with 1x marked as normal
     const rate = page.locator('[data-test-speech-rate]');
     await expect(rate).toBeVisible({ timeout: 10_000 });
-    console.log(
-      `[info] speed options: ${JSON.stringify(await rate.locator('option').allTextContents())}`,
+    const labels = (await rate.locator('option').allTextContents()).map((l) =>
+      l.trim(),
     );
-    await shot('03-speed-select');
+    expect(labels, 'the offered speech speeds').toEqual([
+      '0.75×',
+      '1× (normal)',
+      '1.25×',
+    ]);
+    await shot(page, '03-speed-select');
 
     await rate.selectOption('0.75');
+    await expect(rate).toHaveValue('0.75');
     await keepActive(page);
     await page.waitForTimeout(500);
-    await shot('04-speed-075');
+    await shot(page, '04-speed-075');
 
     await rate.selectOption('1.25');
+    await expect(rate).toHaveValue('1.25');
     await keepActive(page);
     await page.waitForTimeout(500);
-    await shot('05-speed-125');
+    await shot(page, '05-speed-125');
 
     await rate.selectOption('1');
+    await expect(rate).toHaveValue('1');
     await keepActive(page);
     await page.waitForTimeout(500);
 
@@ -163,52 +168,45 @@ test.describe('speech-speed walkthrough (#2927)', () => {
     await page.getByRole('button', { name: 'Listen', exact: true }).click();
     await keepActive(page);
     await page.waitForTimeout(2_000);
-    await shot('06-listen');
+    await shot(page, '06-listen');
 
     // 5. Repeat step (button label is "Interact")
     await page.getByRole('button', { name: 'Interact', exact: true }).click();
     await keepActive(page);
     await page.waitForTimeout(2_000);
-    await shot('07-repeat');
+    await shot(page, '07-repeat');
 
     // 6. Solve step. The step buttons carry an --active class; poll it to
-    // confirm the mode actually switched (with mocked TTS the first click can
-    // race the audio setup), retrying a couple of times if not.
-    const activeStep = () =>
-      page.evaluate(() => {
-        const btns = Array.from(document.querySelectorAll('.exercise-step-btn'));
-        const active = btns.find((b) =>
-          b.classList.contains('exercise-step-btn--active'),
-        );
-        return active?.textContent?.trim() ?? 'none';
-      });
+    // confirm the mode actually switched (with mocked TTS the first click
+    // can race the audio setup), retrying a couple of times if not.
+    const activeStepIncludes = (needle: string) =>
+      page.waitForFunction(
+        (n: string) => {
+          const btns = Array.from(document.querySelectorAll('.exercise-step-btn'));
+          const active = btns.find((b) =>
+            b.classList.contains('exercise-step-btn--active'),
+          );
+          return (active?.textContent ?? '').includes(n);
+        },
+        needle,
+        { timeout: 8_000 },
+      );
     const solveBtn = page.getByRole('button', { name: 'Solve', exact: true });
-    for (let attempt = 1; attempt <= 3; attempt++) {
+    let switched = false;
+    for (let attempt = 1; attempt <= 3 && !switched; attempt++) {
       await solveBtn.click();
-      const switched = await page
-        .waitForFunction(
-          () => {
-            const btns = Array.from(document.querySelectorAll('.exercise-step-btn'));
-            const active = btns.find((b) =>
-              b.classList.contains('exercise-step-btn--active'),
-            );
-            return (active?.textContent ?? '').includes('Solve');
-          },
-          undefined,
-          { timeout: 8_000 },
-        )
+      switched = await activeStepIncludes('Solve')
         .then(() => true)
         .catch(() => false);
-      console.log(`[info] solve attempt ${attempt}: active step = ${await activeStep()}, switched = ${switched}`);
-      if (switched) break;
-      await keepActive(page);
+      console.log(`[info] solve attempt ${attempt}: switched = ${switched}`);
+      if (!switched) await keepActive(page);
     }
-    // A neutral click supplies the user gesture the audio context needs.
-    await page.mouse.click(640, 420);
+    expect(switched, 'the Solve step becomes active').toBe(true);
+    // A keypress supplies the user gesture the audio context needs without
+    // risking a click on an answer option.
+    await page.keyboard.press('Shift');
     await page.waitForSelector('[data-test-task-answer]', { timeout: 30_000 });
-    await shot('08-solve');
-
-
+    await shot(page, '08-solve');
 
     // 7. Solve the task. The WORDS mechanism asks for the shuffled words one
     // by one and publishes the word it currently expects to
@@ -256,26 +254,18 @@ test.describe('speech-speed walkthrough (#2927)', () => {
       }
     }
 
-    try {
-      await expect(page.locator('[data-test-answer-correctness-widget]')).toBeVisible({
-        timeout: 8_000,
-      });
-      console.log('[info] correctness widget shown');
-    } catch {
-      console.log('[info] correctness widget did not appear');
-    }
-    await shot('09-answer-correct');
+    // 8. The exercise completes: correctness widget, then stats.
+    await expect(
+      page.locator('[data-test-answer-correctness-widget]'),
+      'the correctness widget is shown after the last answer',
+    ).toBeVisible({ timeout: 8_000 });
+    await shot(page, '09-answer-correct');
 
-    // 8. End-of-exercise stats
-    try {
-      await expect(page.locator('[data-test-exercise-stats]')).toBeVisible({
-        timeout: 20_000,
-      });
-      console.log('[info] exercise stats shown');
-    } catch {
-      console.log('[info] exercise stats did not appear; shotting current state');
-    }
-    await shot('10-exercise-stats');
+    await expect(
+      page.locator('[data-test-exercise-stats]'),
+      'the end-of-exercise stats are shown',
+    ).toBeVisible({ timeout: 20_000 });
+    await shot(page, '10-exercise-stats');
 
     if (consoleErrors.length) {
       console.log(`[info] console errors during run (${consoleErrors.length}):`);
