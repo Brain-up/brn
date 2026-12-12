@@ -40,15 +40,23 @@ export default class InstructionsTriggerComponent extends Component<Instructions
   @tracked isOpen = false;
   triggerElement: HTMLButtonElement | null = null;
   pausedByUs = false;
+  heldByUs = false;
 
   @action
   open(event: Event) {
     this.triggerElement = event.currentTarget as HTMLButtonElement;
-    if (this.args.pauseTraining && !this.studyingTimer.isPaused) {
-      // task-player stops the audio (onPauseStateChanged) and its step
-      // loops wait (waitWhilePaused) while the timer is paused.
-      this.studyingTimer.pause();
-      this.pausedByUs = true;
+    if (this.args.pauseTraining) {
+      // Hold the pause against the idle watcher's resume paths (mouse
+      // movement or a shown tab would otherwise resume the timer behind the
+      // still-open dialog). task-player stops the audio
+      // (onPauseStateChanged) and its step loops wait (waitWhilePaused)
+      // while the timer is paused.
+      this.studyingTimer.beginHold();
+      this.heldByUs = true;
+      if (!this.studyingTimer.isPaused) {
+        this.studyingTimer.pause();
+        this.pausedByUs = true;
+      }
     }
     this.isOpen = true;
   }
@@ -56,10 +64,18 @@ export default class InstructionsTriggerComponent extends Component<Instructions
   @action
   close() {
     this.isOpen = false;
+    this.endHoldIfHeld();
     this.resumeIfPausedByUs();
     // Restore focus to the trigger so keyboard users return to where they
     // were before the dialog opened.
     this.triggerElement?.focus();
+  }
+
+  endHoldIfHeld() {
+    if (this.heldByUs) {
+      this.heldByUs = false;
+      this.studyingTimer.endHold();
+    }
   }
 
   resumeIfPausedByUs() {
@@ -71,6 +87,7 @@ export default class InstructionsTriggerComponent extends Component<Instructions
 
   willDestroy(): void {
     super.willDestroy();
+    this.endHoldIfHeld();
     this.resumeIfPausedByUs();
   }
 

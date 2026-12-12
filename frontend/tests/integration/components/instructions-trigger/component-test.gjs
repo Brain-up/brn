@@ -288,6 +288,45 @@ module('Integration | Component | instructions-trigger', function (hooks) {
       assert.true(timer.isPaused, 'user pause is not undone by the help dialog');
     });
 
+    test('the idle watcher\'s active path does not resume the timer while open', async function (assert) {
+      const timer = this.owner.lookup('service:studying-timer');
+      timer.resume();
+      let relaunched = 0;
+      timer.register({
+        isStarted: true,
+        relaunchStartedTimer() {
+          relaunched++;
+        },
+      });
+
+      await render(
+        <template>
+          <InstructionsTrigger
+            @variant="icon"
+            @labelKey="exercise_help.trigger_aria"
+            @titleKey="exercise_help.title"
+            @pauseTraining={{true}}
+          />
+        </template>,
+      );
+
+      await click('[data-test-instructions-trigger]');
+      assert.true(timer.isPaused, 'paused while the help is open');
+
+      // The idle watcher reaches the timer through onActive/onShow, both of
+      // which now go through onWatcherActive; a hold must survive them.
+      timer.onWatcherActive();
+      assert.true(timer.isPaused, 'still paused after an idle-watcher active event');
+      assert.strictEqual(relaunched, 0, 'the started timer was not relaunched');
+
+      await click('[data-test-instructions-dialog-close]');
+      assert.false(timer.isPaused, 'resumed after closing');
+
+      // With the hold released the watcher path relaunches again.
+      timer.onWatcherActive();
+      assert.strictEqual(relaunched, 1, 'relaunched after the hold was released');
+    });
+
     test('without @pauseTraining the timer is left alone', async function (assert) {
       const timer = this.owner.lookup('service:studying-timer');
       timer.resume();

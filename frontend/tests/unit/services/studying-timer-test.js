@@ -37,6 +37,39 @@ module('Unit | Service | studying-timer', function (hooks) {
     });
   });
 
+  module('pause hold', function () {
+    function withFakeTimer(owner) {
+      let relaunched = 0;
+      owner.register('service:audio', class extends Service { isPlaying = false; });
+      const timer = owner.lookup('service:studying-timer');
+      timer.register({
+        isStarted: true,
+        relaunchStartedTimer() {
+          relaunched++;
+        },
+      });
+      return { timer, relaunched: () => relaunched };
+    }
+
+    test('onWatcherActive skips the relaunch while a hold is on', function (assert) {
+      const { timer, relaunched } = withFakeTimer(this.owner);
+      timer.beginHold();
+      timer.onWatcherActive();
+      assert.strictEqual(relaunched(), 0, 'no relaunch while held');
+      timer.endHold();
+      timer.onWatcherActive();
+      assert.strictEqual(relaunched(), 1, 'relaunches once the hold is released');
+    });
+
+    test('a held pause survives the watcher\'s active path', function (assert) {
+      const { timer } = withFakeTimer(this.owner);
+      timer.pause();
+      timer.beginHold();
+      timer.onWatcherActive();
+      assert.true(timer.isPaused, 'still paused after an idle-watcher active event');
+    });
+  });
+
   module('resetIdle', function () {
     test('rearms the idle watcher via stop/start', function (assert) {
       const timer = this.owner.lookup('service:studying-timer');
