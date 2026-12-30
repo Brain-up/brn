@@ -92,6 +92,22 @@ module('Integration | Component | login-form/input', function (hooks) {
     assert.equal(this.model.foo, getNumSymbols(50));
   });
 
+  test('it does not accept more than 50 typed symbols', async function (assert) {
+    this.set('model', { foo: '' });
+    this.set('name', 'foo');
+    const self = this;
+
+    await render(
+        <template>{{!-- @ts-nocheck --}}<LoginFormInput @model={{self.model}} @name={{self.name}} @type="text" @label="Foo" /></template>
+    );
+
+    await assert.rejects(
+      typeIn('input', getNumSymbols(51)),
+      /exceeds maxlength: '50'/,
+    );
+    assert.equal(this.model.foo, getNumSymbols(50));
+  });
+
   test('if the field is filled and the length of the field = 50 show warning', async function (assert) {
     class Model {
       @tracked
